@@ -287,6 +287,8 @@ INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, f
   '{"kind":"addon","status":"coming_soon","channel":"whatsapp"}'),
  ('jolly', 'Jolly', 20.00, 'monthly', 13,
   '{"kind":"addon","status":"coming_soon","channel":"whatsapp","text_only":true,"billing":"recurring"}'),
+ ('jolly_keyboard', 'Jolly WhatsApp (tastiera Android)', 20.00, 'monthly', 16,
+  '{"kind":"addon","status":"coming_soon","channel":"whatsapp","android_ime":true,"no_meta_api":true,"text_only":true,"billing":"recurring","phases":["ime_suggest","accessibility_autopilot"]}'),
  ('ical_integration', 'iCal BnB', 79.00, 'once', 14,
   '{"kind":"addon","status":"available","billing":"one_off","sectors":["bnb-booking"]}'),
  ('vehicle_api', 'API Rent Car & Van', 99.00, 'once', 15,
