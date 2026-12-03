@@ -343,7 +343,9 @@ public class ChannelEntitlementClient {
             if (t != null && !active && t.getCreatedAt() != null) {
                 int days = t.getTrialDays() != null && t.getTrialDays() > 0
                         ? t.getTrialDays() : SectorOnboarding.DEMO_TRIAL_DAYS;
-                body.put("trialEndsAt", t.getCreatedAt().plusDays(days).toString());
+                // Instant ISO-8601 with Z — Postgres $5::text::timestamptz rejects millis
+                // and reads naive LocalDateTime in session TZ (UTC on the node).
+                body.put("trialEndsAt", t.getCreatedAt().plusDays(days).toInstant().toString());
             }
             http.postForEntity(
                     llmUrl.replaceAll("/$", "") + "/internal/billing/entitlements",

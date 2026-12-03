@@ -1,5 +1,6 @@
 package com.omero.auth.service;
 
+import com.omero.auth.entity.Tenant;
 import com.omero.auth.entity.TenantAddon;
 import com.omero.auth.repository.SubscriptionPlanRepository;
 import com.omero.auth.repository.TenantAddonRepository;
@@ -13,6 +14,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -104,5 +107,27 @@ class ChannelEntitlementClientTest {
     void startTrialConfigSkippedWithoutLlmUrl() {
         client.startTrialConfig(tenantId, "vehicle");
         verify(http, never()).postForEntity(any(), any(), any());
+    }
+
+    @Test
+    void syncPlanPostsInstantIsoTrialEndsAt() {
+        client = new ChannelEntitlementClient(
+                http, plans, addons, users, tenants, outbox, "", "", "http://llm", "dev", "tok");
+        Tenant t = new Tenant();
+        t.setCreatedAt(OffsetDateTime.parse("2026-12-01T10:15:30+01:00"));
+        t.setTrialDays(7);
+        when(tenants.findById(tenantId)).thenReturn(Optional.of(t));
+        when(users.findFirstByTenantIdAndTenantAdminTrue(tenantId)).thenReturn(Optional.empty());
+
+        client.syncPlan(tenantId, "demo", "trial");
+
+        ArgumentCaptor<org.springframework.http.HttpEntity> entity =
+                ArgumentCaptor.forClass(org.springframework.http.HttpEntity.class);
+        verify(http).postForEntity(
+                eq("http://llm/internal/billing/entitlements"), entity.capture(), eq(Void.class));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) entity.getValue().getBody();
+        assertEquals("2026-12-08T09:15:30Z", body.get("trialEndsAt"));
+        assertEquals(Boolean.FALSE, body.get("subscriptionActive"));
     }
 }
