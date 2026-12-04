@@ -30,12 +30,16 @@ spring:
     port: ${SPRING_MAIL_PORT:${SMTP_PORT:465}}
     username: ${SPRING_MAIL_USERNAME:${SMTP_USERNAME:noreply@telemaco.app}}
     password: ${SMTP_PASSWORD:${SPRING_MAIL_PASSWORD:}}
+    protocol: smtps
     properties:
       mail:
         smtp:
+          auth: true
           ssl:
             enable: true
-          auth: true
+            trust: "*"
+          starttls:
+            enable: false
 
 # PlanAccessService: Caffeine maximumSize 10_000, expireAfterWrite 30s, keyed by JWT uid.
 # After payment or suspension, other replicas see the change within 30 seconds (evict() is local to this pod).
@@ -90,7 +94,7 @@ omero:
 
 app:
   frontend-base-url: ${FRONTEND_BASE_URL:https://omero.dev}
-  mail-from: ${SMTP_FROM:Telemaco <noreply@telemaco.app>}
+  mail-from: ${SMTP_FROM:${SPRING_MAIL_FROM:Telemaco <noreply@telemaco.app>}}
   password-reset-ttl-minutes: 30
   registration-otp-ttl-minutes: 10
   support-email: ${SUPPORT_EMAIL:support@telemaco.app}

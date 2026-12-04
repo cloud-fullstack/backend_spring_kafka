@@ -196,7 +196,7 @@ public class RegistrationOtpService {
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Registration OTP mail failed: {}", e.getClass().getSimpleName());
+            log.warn("Registration OTP mail failed: {}", e.toString());
             throw new IllegalStateException("Service unavailable");
         }
     }
