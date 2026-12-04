@@ -41,12 +41,16 @@ public class TrialReminderScheduler {
             TenantRepository tenants,
             ObjectProvider<JavaMailSender> mailSender,
             @Value("${app.mail-from:}") String mailFrom,
-            @Value("${spring.mail.password:}") String smtpPassword,
+            @Value("${SPRING_MAIL_FROM:}") String springMailFrom,
+            @Value("${SMTP_FROM:}") String smtpFrom,
+            @Value("${spring.mail.password:}") String springMailPassword,
+            @Value("${SMTP_PASSWORD:}") String smtpPasswordEnv,
+            @Value("${SPRING_MAIL_PASSWORD:}") String springMailPasswordEnv,
             @Value("${app.frontend-base-url:https://telemaco.app}") String frontendBaseUrl) {
         this.tenants = tenants;
         this.mailSender = mailSender;
-        this.mailFrom = mailFrom == null ? "" : mailFrom.trim();
-        this.smtpPassword = smtpPassword == null ? "" : smtpPassword.trim();
+        this.mailFrom = withDisplayName(firstNonBlank(mailFrom, smtpFrom, springMailFrom));
+        this.smtpPassword = firstNonBlank(smtpPasswordEnv, springMailPassword, springMailPasswordEnv);
         String base = frontendBaseUrl == null ? "https://telemaco.app" : frontendBaseUrl.trim();
         this.frontendBaseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
@@ -98,5 +102,28 @@ public class TrialReminderScheduler {
             log.warn("trial reminder failed: {}", e.getClass().getSimpleName());
             return false;
         }
+    }
+
+    private static String withDisplayName(String from) {
+        if (from == null || from.isBlank()) {
+            return "";
+        }
+        String trimmed = from.trim();
+        if (trimmed.indexOf('<') >= 0) {
+            return trimmed;
+        }
+        return "Telemaco <" + trimmed + ">";
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
     }
 }

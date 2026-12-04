@@ -52,15 +52,19 @@ public class RegistrationOtpService {
             TurnstileService turnstileService,
             ObjectProvider<JavaMailSender> mailSender,
             @Value("${app.mail-from:}") String mailFrom,
-            @Value("${spring.mail.password:}") String smtpPassword,
+            @Value("${SPRING_MAIL_FROM:}") String springMailFrom,
+            @Value("${SMTP_FROM:}") String smtpFrom,
+            @Value("${spring.mail.password:}") String springMailPassword,
+            @Value("${SMTP_PASSWORD:}") String smtpPasswordEnv,
+            @Value("${SPRING_MAIL_PASSWORD:}") String springMailPasswordEnv,
             @Value("${app.frontend-base-url:https://telemaco.app}") String frontendBaseUrl,
             @Value("${app.registration-otp-ttl-minutes:10}") int ttlMinutes) {
         this.userRepository = userRepository;
         this.registrationService = registrationService;
         this.turnstileService = turnstileService;
         this.mailSender = mailSender;
-        this.mailFrom = mailFrom == null ? "" : mailFrom.trim();
-        this.smtpPassword = smtpPassword == null ? "" : smtpPassword.trim();
+        this.mailFrom = withDisplayName(firstNonBlank(mailFrom, smtpFrom, springMailFrom));
+        this.smtpPassword = firstNonBlank(smtpPasswordEnv, springMailPassword, springMailPasswordEnv);
         String base = frontendBaseUrl == null ? "https://telemaco.app" : frontendBaseUrl.trim();
         this.frontendBaseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
         this.welcomeHtml = loadClasspathHtml("/templates/welcome-email.html");
@@ -176,7 +180,11 @@ public class RegistrationOtpService {
     private void sendMail(String to, String code, String country, Instant expires) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (sender == null || mailFrom.isBlank() || smtpPassword.isBlank()) {
-            log.warn("SMTP not configured; registration OTP not sent");
+            log.warn(
+                    "SMTP not configured; registration OTP not sent (sender={} fromBlank={} passBlank={})",
+                    sender == null,
+                    mailFrom.isBlank(),
+                    smtpPassword.isBlank());
             throw new IllegalStateException("Service unavailable");
         }
         OtpEmailI18n i18n = OtpEmailI18n.fromCountry(country);
@@ -273,6 +281,29 @@ public class RegistrationOtpService {
                 log.warn("OTP redis del failed");
             }
         }
+    }
+
+    private static String withDisplayName(String from) {
+        if (from == null || from.isBlank()) {
+            return "";
+        }
+        String trimmed = from.trim();
+        if (trimmed.indexOf('<') >= 0) {
+            return trimmed;
+        }
+        return "Telemaco <" + trimmed + ">";
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
     }
 
     private static byte[] sha256(String value) {

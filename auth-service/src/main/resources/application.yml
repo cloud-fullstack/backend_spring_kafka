@@ -22,15 +22,15 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
-  # OTP e reset: Brevo smtp-relay.brevo.com:465 (SSL).
+  # OTP: Zoho smtppro.zoho.eu:465 SSL (implicit). protocol smtp + mail.smtp.ssl
+  # so JavaMail reads mail.smtp.* (smtps would look at mail.smtps.* and ignore these).
   # Password: SMTP_PASSWORD, altrimenti SPRING_MAIL_PASSWORD (stesso Secret).
-  # Email programma partner: email_outbox su feaci, solo info@ o support@telemaco.app.
   mail:
-    host: ${SPRING_MAIL_HOST:${SMTP_HOST:smtp-relay.brevo.com}}
+    host: ${SPRING_MAIL_HOST:${SMTP_HOST:smtppro.zoho.eu}}
     port: ${SPRING_MAIL_PORT:${SMTP_PORT:465}}
     username: ${SPRING_MAIL_USERNAME:${SMTP_USERNAME:noreply@telemaco.app}}
     password: ${SMTP_PASSWORD:${SPRING_MAIL_PASSWORD:}}
-    protocol: smtps
+    protocol: smtp
     properties:
       mail:
         smtp:
@@ -94,7 +94,7 @@ omero:
 
 app:
   frontend-base-url: ${FRONTEND_BASE_URL:https://omero.dev}
-  mail-from: ${SMTP_FROM:${SPRING_MAIL_FROM:Telemaco <noreply@telemaco.app>}}
+  mail-from: ${SMTP_FROM:${SPRING_MAIL_FROM:Telemaco <support@telemaco.app>}}
   password-reset-ttl-minutes: 30
   registration-otp-ttl-minutes: 10
   support-email: ${SUPPORT_EMAIL:support@telemaco.app}
