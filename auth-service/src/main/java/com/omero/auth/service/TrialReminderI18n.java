@@ -3,7 +3,7 @@ package com.omero.auth.service;
 public enum TrialReminderI18n {
     D3, D1, D0;
 
-    String subject(WelcomeEmailI18n lang) {
+    public String subject(WelcomeEmailI18n lang) {
         WelcomeEmailI18n L = lang == null ? WelcomeEmailI18n.EN : lang;
         return switch (this) {
             case D3 -> switch (L) {
@@ -30,7 +30,7 @@ public enum TrialReminderI18n {
         };
     }
 
-    String bodyHtml(WelcomeEmailI18n lang, String dashboardUrl) {
+    public String bodyHtml(WelcomeEmailI18n lang, String dashboardUrl) {
         WelcomeEmailI18n L = lang == null ? WelcomeEmailI18n.EN : lang;
         String lead = switch (this) {
             case D3 -> switch (L) {
