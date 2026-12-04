@@ -47,7 +47,12 @@ class RegistrationOtpServiceTest {
         lenient().when(turnstileService.verify(any())).thenReturn(true);
         service = new RegistrationOtpService(
                 userRepository, registrationService, turnstileService, mailSender,
-                "noreply@example.com", "smtp-secret", "https://omero.dev", 10);
+                // app.mail-from, SPRING_MAIL_FROM, SMTP_FROM
+                "noreply@example.com", "", "",
+                // spring.mail.password, SMTP_PASSWORD, SPRING_MAIL_PASSWORD
+                "smtp-secret", "", "",
+                // frontend-base-url, ttl-minutes
+                "https://omero.dev", 10);
     }
 
     private RegisterRequest base() {
