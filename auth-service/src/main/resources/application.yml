@@ -37,7 +37,7 @@ spring:
           auth: true
           ssl:
             enable: true
-            trust: "*"
+            trust: smtppro.zoho.eu
           starttls:
             enable: false
 
