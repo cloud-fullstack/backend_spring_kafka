@@ -2,16 +2,18 @@ package com.omero.auth.service;
 
 import com.omero.auth.entity.User;
 import com.omero.auth.repository.UserRepository;
+import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
@@ -28,20 +30,28 @@ public class PasswordResetService {
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String frontendBase;
     private final String mailFrom;
+    private final String smtpPassword;
     private final int ttlMinutes;
 
     public PasswordResetService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             ObjectProvider<JavaMailSender> mailSender,
-            @Value("${app.frontend-base-url}") String frontendBase,
+            @Value("${app.frontend-base-url:https://telemaco.app}") String frontendBase,
             @Value("${app.mail-from:}") String mailFrom,
+            @Value("${SPRING_MAIL_FROM:}") String springMailFrom,
+            @Value("${SMTP_FROM:}") String smtpFrom,
+            @Value("${spring.mail.password:}") String springMailPassword,
+            @Value("${SMTP_PASSWORD:}") String smtpPasswordEnv,
+            @Value("${SPRING_MAIL_PASSWORD:}") String springMailPasswordEnv,
             @Value("${app.password-reset-ttl-minutes:30}") int ttlMinutes) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
-        this.frontendBase = frontendBase;
-        this.mailFrom = mailFrom == null ? "" : mailFrom.trim();
+        String base = frontendBase == null ? "https://telemaco.app" : frontendBase.trim();
+        this.frontendBase = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        this.mailFrom = withDisplayName(firstNonBlank(mailFrom, smtpFrom, springMailFrom));
+        this.smtpPassword = firstNonBlank(smtpPasswordEnv, springMailPassword, springMailPasswordEnv);
         this.ttlMinutes = ttlMinutes;
     }
 
@@ -79,20 +89,60 @@ public class PasswordResetService {
 
     private void sendMail(String to, String token) {
         JavaMailSender sender = mailSender.getIfAvailable();
-        if (sender == null || mailFrom.isBlank()) {
-            log.warn("SMTP not configured; password reset mail not sent");
+        if (sender == null || mailFrom.isBlank() || smtpPassword.isBlank()) {
+            log.warn(
+                    "SMTP not configured; password reset mail not sent (sender={} fromBlank={} passBlank={})",
+                    sender == null,
+                    mailFrom.isBlank(),
+                    smtpPassword.isBlank());
             return;
         }
-        String link = frontendBase.replaceAll("/$", "") + "/reset-password?token=" + token;
+        String link = frontendBase + "/reset-password?token=" + token;
         try {
-            SimpleMailMessage msg = new SimpleMailMessage();
-            msg.setFrom(mailFrom);
-            msg.setTo(to);
-            msg.setSubject("Password reset");
-            msg.setText("Reset your password: " + link + "\nThis link expires in " + ttlMinutes + " minutes.");
-            sender.send(msg);
+            MimeMessage mime = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mime, StandardCharsets.UTF_8.name());
+            helper.setFrom(mailFrom);
+            helper.setTo(to);
+            helper.setSubject("Telemaco — reimposta la password");
+            helper.setText(htmlBody(link), true);
+            sender.send(mime);
         } catch (Exception e) {
-            log.warn("Password reset mail failed");
+            log.warn("Password reset mail failed: {} — {}", e.getClass().getSimpleName(), e.getMessage());
         }
+    }
+
+    private String htmlBody(String link) {
+        String minutes = String.valueOf(ttlMinutes);
+        return """
+                <html><body style="font-family:sans-serif;color:#0f1e2e">
+                <p>Hai chiesto di reimpostare la password di Telemaco.</p>
+                <p><a href="%s">Reimposta la password</a></p>
+                <p>Il link scade tra %s minuti. Se non hai fatto tu la richiesta, ignora questa email.</p>
+                <p>You asked to reset your Telemaco password. The link expires in %s minutes.</p>
+                </body></html>
+                """.formatted(link, minutes, minutes);
+    }
+
+    private static String withDisplayName(String from) {
+        if (from == null || from.isBlank()) {
+            return "";
+        }
+        String trimmed = from.trim();
+        if (trimmed.indexOf('<') >= 0) {
+            return trimmed;
+        }
+        return "Telemaco <" + trimmed + ">";
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
     }
 }

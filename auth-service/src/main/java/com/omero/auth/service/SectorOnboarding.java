@@ -27,7 +27,8 @@ public final class SectorOnboarding {
             "vehicle_rental", List.of("vehicleTypes", "pickupSites", "licenseCheck", "insuranceCheck"),
             "real_estate", List.of("agentCount", "listingType", "operatingAreas", "portals"),
             "ecommerce", List.of("platform", "productRange", "carriers"),
-            "medical", List.of("professionType", "professionalCount", "defaultSlotMinutes", "treatsHealthData"),
+            "publishing", List.of("catalogTitles", "shopIntegration", "isbnLookup"),
+            "medical", List.of("professionalCount", "specialization", "managementSoftware", "treatsHealthData"),
             "legal", List.of("professionType", "professionalCount", "defaultSlotMinutes"),
             "accounting", List.of("professionType", "professionalCount", "defaultSlotMinutes"),
             "restaurant", List.of());
@@ -35,7 +36,15 @@ public final class SectorOnboarding {
     private SectorOnboarding() {}
 
     public static int proMonthlyEur(String vertical) {
-        return "vehicle_rental".equals(vertical) ? BRONZE_MONTHLY_EUR : PRO_MONTHLY_EUR;
+        return switch (vertical == null ? "" : vertical) {
+            case "vehicle_rental" -> 49;
+            case "hospitality" -> 39;
+            case "real_estate" -> 39;
+            case "ecommerce" -> 29;
+            case "publishing" -> 29;
+            case "medical" -> 29;
+            default -> BRONZE_MONTHLY_EUR;
+        };
     }
 
     public static String prezziHash(String vertical) {
@@ -45,6 +54,7 @@ public final class SectorOnboarding {
             case "vehicle_rental" -> "rent";
             case "real_estate" -> "immobiliare";
             case "ecommerce" -> "ecomm";
+            case "publishing" -> "editoria";
             case "legal" -> "avvocato";
             case "accounting" -> "commercialista";
             case "restaurant" -> "ristorazione";
@@ -143,6 +153,7 @@ public final class SectorOnboarding {
             case "vehicle_rental" -> it ? "Noleggio auto e van" : "Car & van rental";
             case "real_estate" -> it ? "Agenzia immobiliare" : "Real estate agency";
             case "ecommerce" -> "E-commerce";
+            case "publishing" -> it ? "Casa editrice" : "Publishing house";
             case "accounting" -> it ? "Commercialista" : "Accountant";
             case "legal" -> it ? "Avvocato / Studio legale" : "Lawyer / Law firm";
             case "restaurant" -> it ? "Ristorazione" : "Restaurant";

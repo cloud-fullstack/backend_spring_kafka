@@ -28,7 +28,7 @@ spring:
   mail:
     host: ${SPRING_MAIL_HOST:${SMTP_HOST:smtppro.zoho.eu}}
     port: ${SPRING_MAIL_PORT:${SMTP_PORT:465}}
-    username: ${SPRING_MAIL_USERNAME:${SMTP_USERNAME:noreply@telemaco.app}}
+    username: ${SPRING_MAIL_USERNAME:${SMTP_USERNAME:support@telemaco.app}}
     password: ${SMTP_PASSWORD:${SPRING_MAIL_PASSWORD:}}
     protocol: smtp
     properties:
@@ -93,7 +93,7 @@ omero:
     password: ${OMERO_REDIS_PASSWORD:${REDIS_PASSWORD:}}
 
 app:
-  frontend-base-url: ${FRONTEND_BASE_URL:https://omero.dev}
+  frontend-base-url: ${FRONTEND_BASE_URL:https://telemaco.app}
   mail-from: ${SMTP_FROM:${SPRING_MAIL_FROM:Telemaco <support@telemaco.app>}}
   password-reset-ttl-minutes: 30
   registration-otp-ttl-minutes: 10
