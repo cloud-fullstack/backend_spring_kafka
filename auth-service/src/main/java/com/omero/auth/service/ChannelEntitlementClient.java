@@ -51,6 +51,7 @@ public class ChannelEntitlementClient {
 
     private final TenantOutbox outbox;
     private final Set<UUID> channelsUnreachableLogged = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> widgetSyncLogged = ConcurrentHashMap.newKeySet();
 
     public ChannelEntitlementClient(
             RestTemplate http,
@@ -352,8 +353,17 @@ public class ChannelEntitlementClient {
                     new HttpEntity<>(body, h),
                     Void.class);
         } catch (Exception e) {
-            log.warn("widget entitlement sync failed tenant={}", tenantId);
+            logWidgetFailure(tenantId, e);
         }
+    }
+
+    private void logWidgetFailure(UUID tenantId, Exception e) {
+        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        if (!widgetSyncLogged.add(tenantId)) {
+            log.debug("widget entitlement sync failed tenant={}: {}", tenantId, msg);
+            return;
+        }
+        log.warn("widget entitlement sync failed tenant={}: {}", tenantId, msg);
     }
 
     private void logChannelsFailure(UUID tenantId, Exception e) {
