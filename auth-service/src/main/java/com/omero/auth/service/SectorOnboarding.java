@@ -3,6 +3,10 @@ package com.omero.auth.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.net.IDN;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,40 +15,64 @@ import java.util.Set;
 
 /**
  * Pre-contract list (Demo / Pro / one-off integrations) and sector fields at signup.
- * Amounts must match {@code subscription_plans} addons and the SPA catalog.
+ * Amounts must match SectorPricingStep (SPA). Stripe {@code stripe_price_id} is the charge;
+ * do not assume {@code subscription_plans.price} matches the public matrix.
  */
 public final class SectorOnboarding {
 
     public static final int DEMO_TRIAL_DAYS = 7;
-    public static final int PRO_MONTHLY_EUR = 45;
+    /** Silver listino generale (SectorPricingStep). Welcome mail uses Bronze via {@link #proMonthlyEur}. */
+    public static final int PRO_MONTHLY_EUR = 69;
     public static final int BRONZE_MONTHLY_EUR = 29;
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_VALUE = 400;
 
+    /** Modalità di attivazione (contratto diretto): standard / integrazione / catalogo ed e-commerce. */
+    private static final List<String> MODE_FIELDS = List.of("activationMode", "integrationTarget", "purchaseMode");
+
+    private static List<String> withModes(String... base) {
+        List<String> all = new java.util.ArrayList<>(List.of(base));
+        all.addAll(MODE_FIELDS);
+        return List.copyOf(all);
+    }
+
+    /** Paese e lingua del Contratto diretto + accettazione (allineato a contractLocale.ts). */
+    private static final List<String> CONTRACT_FIELDS =
+            List.of("contractCountry", "contractLanguage", "contractAccepted", "contractVersion");
+    private static final Map<String, Set<String>> CONTRACT_COUNTRY_LANGS = Map.of(
+            "IT", Set.of("it"),
+            "BE", Set.of("fr", "nl"),
+            "IE", Set.of("en"),
+            "ES", Set.of("es"),
+            "AT", Set.of("de"));
+
+    public static final String CONTRACT_VERSION = "1.4";
+    public static final String DPA_VERSION = "1.0";
+    private static final Set<String> ACTIVATION_MODES = Set.of("standard", "integration", "catalog");
+    private static final Set<String> PURCHASE_MODES = Set.of("link", "in_chat");
+    private static final Set<String> INTEGRATION_TARGETS =
+            Set.of("calendar", "crm", "products_db", "onprem_db", "erp", "proprietary_api");
+    private static final Set<String> SIZE_BANDS = Set.of(
+            "t1", "t2", "t3", "t4", "lt100", "100_1000", "1000_10000", "gt10000");
+    private static final Set<String> SIZE_FIELDS = Set.of(
+            "unitsCount", "fleetSize", "listingsCount", "productRange", "catalogTitles", "professionalCount");
+
     private static final Map<String, List<String>> FIELDS = Map.of(
-            "hospitality", List.of("address", "unitsCount", "checkInTime", "checkOutTime", "cancelPolicy"),
-            "vehicle_rental", List.of("vehicleTypes", "pickupSites", "licenseCheck", "insuranceCheck"),
-            "real_estate", List.of("agentCount", "listingType", "operatingAreas", "portals"),
-            "ecommerce", List.of("platform", "productRange", "carriers"),
-            "publishing", List.of("catalogTitles", "shopIntegration", "isbnLookup"),
-            "medical", List.of("professionalCount", "specialization", "managementSoftware", "treatsHealthData"),
-            "legal", List.of("professionType", "professionalCount", "defaultSlotMinutes"),
-            "accounting", List.of("professionType", "professionalCount", "defaultSlotMinutes"),
+            "hospitality", withModes("unitsCount", "address", "checkInTime", "checkOutTime", "cancelPolicy"),
+            "vehicle_rental", withModes("fleetSize", "vehicleTypes", "pickupSites", "licenseCheck", "insuranceCheck"),
+            "real_estate", withModes("listingsCount", "agentCount", "listingType", "operatingAreas", "portals"),
+            "ecommerce", withModes("platform", "productRange", "carriers", "catalogUrl"),
+            "publishing", withModes("catalogTitles", "shopIntegration", "catalogUrl"),
+            "medical", withModes("professionalCount", "specialization", "managementSoftware", "treatsHealthData"),
+            "legal", withModes("professionType", "professionalCount", "defaultSlotMinutes"),
+            "accounting", withModes("professionType", "professionalCount", "defaultSlotMinutes"),
             "restaurant", List.of());
 
     private SectorOnboarding() {}
 
     public static int proMonthlyEur(String vertical) {
-        return switch (vertical == null ? "" : vertical) {
-            case "vehicle_rental" -> 49;
-            case "hospitality" -> 39;
-            case "real_estate" -> 39;
-            case "ecommerce" -> 29;
-            case "publishing" -> 29;
-            case "medical" -> 29;
-            default -> BRONZE_MONTHLY_EUR;
-        };
+        return BRONZE_MONTHLY_EUR;
     }
 
     public static String prezziHash(String vertical) {
@@ -66,21 +94,38 @@ public final class SectorOnboarding {
         return switch (vertical == null ? "" : vertical) {
             case "real_estate" -> new Addon("calendar_agency", 690);
             case "vehicle_rental" -> new Addon("calendar_rent", 1190);
-            case "hospitality" -> new Addon("ical_integration", 490);
-            case "ecommerce" -> new Addon("shop_integration", 890);
-            case "medical" -> new Addon("calendar_agency", 690);
+            case "hospitality" -> new Addon("booking_airbnb", 490);
+            case "ecommerce", "publishing" -> new Addon("shop_integration", 890);
+            case "medical" -> new Addon("calendar_professional", null);
             default -> null;
         };
     }
 
     public static List<String> contractPaths(String vertical, Map<String, String> profile) {
+        String q = "";
+        if (profile != null && profile.containsKey("contractLanguage") && profile.containsKey("contractCountry")) {
+            q = "?lang=" + profile.get("contractLanguage") + "&country=" + profile.get("contractCountry");
+        }
         List<String> paths = new java.util.ArrayList<>();
-        paths.add("/terms");
-        paths.add("/dpa");
+        paths.add("/terms" + q);
+        paths.add("/dpa" + q);
         if (needsArt9(vertical, profile)) {
-            paths.add("/dpa#art9");
+            paths.add("/dpa" + q + "#art9");
         }
         return List.copyOf(paths);
+    }
+
+    /** it per l'Italia; lingua-PAESE per gli altri (fr-BE, en-IE). */
+    public static String contractTemplateLocale(String country, String language) {
+        String c = country == null ? "" : country.trim().toUpperCase(Locale.ROOT);
+        String lang = language == null ? "" : language.trim().toLowerCase(Locale.ROOT);
+        if ("IT".equals(c)) {
+            return "it";
+        }
+        if (c.isEmpty() || lang.isEmpty()) {
+            return lang.isEmpty() ? "it" : lang;
+        }
+        return lang + "-" + c;
     }
 
     public static boolean needsArt9(String vertical, Map<String, String> profile) {
@@ -124,10 +169,8 @@ public final class SectorOnboarding {
         if (raw == null || raw.isEmpty()) {
             return out;
         }
-        Set<String> allowed = Set.copyOf(FIELDS.getOrDefault(vertical, List.of()));
-        if (allowed.isEmpty()) {
-            return out;
-        }
+        Set<String> allowed = new java.util.HashSet<>(FIELDS.getOrDefault(vertical, List.of()));
+        allowed.addAll(CONTRACT_FIELDS);
         for (Map.Entry<String, String> e : raw.entrySet()) {
             if (e.getKey() == null || !allowed.contains(e.getKey())) {
                 continue;
@@ -136,12 +179,150 @@ public final class SectorOnboarding {
             if (v.isEmpty()) {
                 continue;
             }
+            if ("contractCountry".equals(e.getKey())) {
+                v = v.toUpperCase(Locale.ROOT);
+                if (!CONTRACT_COUNTRY_LANGS.containsKey(v)) {
+                    throw new IllegalArgumentException("Invalid contract country");
+                }
+            }
+            if ("contractLanguage".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+            }
+            if ("contractAccepted".equals(e.getKey()) && !"yes".equals(v)) {
+                continue;
+            }
+            if ("activationMode".equals(e.getKey()) && !ACTIVATION_MODES.contains(v)) {
+                throw new IllegalArgumentException("Invalid activation mode");
+            }
+            if ("purchaseMode".equals(e.getKey()) && !PURCHASE_MODES.contains(v)) {
+                throw new IllegalArgumentException("Invalid purchase mode");
+            }
+            if ("integrationTarget".equals(e.getKey()) && !INTEGRATION_TARGETS.contains(v)) {
+                throw new IllegalArgumentException("Invalid integration target");
+            }
+            if (SIZE_FIELDS.contains(e.getKey()) && !SIZE_BANDS.contains(v.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Invalid size band");
+            }
+            if ("catalogUrl".equals(e.getKey())) {
+                v = normalizeCatalogUrl(v);
+            }
             if (v.length() > MAX_VALUE) {
                 v = v.substring(0, MAX_VALUE);
             }
             out.put(e.getKey(), v);
         }
+        String country = out.get("contractCountry");
+        String lang = out.get("contractLanguage");
+        if (country != null || lang != null) {
+            if (country == null || lang == null
+                    || !CONTRACT_COUNTRY_LANGS.getOrDefault(country, Set.of()).contains(lang)) {
+                throw new IllegalArgumentException("Invalid contract language");
+            }
+        }
         return out;
+    }
+
+    public static void requireAcceptedContract(Map<String, String> profile) {
+        if (profile == null
+                || !"yes".equals(profile.get("contractAccepted"))
+                || profile.get("contractCountry") == null
+                || profile.get("contractLanguage") == null) {
+            throw new IllegalArgumentException("Contract must be accepted");
+        }
+        if (!CONTRACT_VERSION.equals(profile.get("contractVersion"))) {
+            throw new IllegalArgumentException("Contract version outdated");
+        }
+    }
+
+    /** Trial catalogue URL: public hostname only (no IP, localhost, or cluster suffixes). */
+    public static String normalizeCatalogUrl(String raw) {
+        String v = raw == null ? "" : raw.trim();
+        if (v.isEmpty() || !v.contains(".")) {
+            throw new IllegalArgumentException("Invalid catalog URL");
+        }
+        if (!v.regionMatches(true, 0, "http://", 0, 7)
+                && !v.regionMatches(true, 0, "https://", 0, 8)) {
+            v = "https://" + v;
+        }
+        try {
+            URI uri = URI.create(v);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                throw new IllegalArgumentException("Invalid catalog URL");
+            }
+            if (uri.getUserInfo() != null) {
+                throw new IllegalArgumentException("Invalid catalog URL");
+            }
+            String host = uri.getHost();
+            if (host == null && uri.getRawAuthority() != null) {
+                String auth = uri.getRawAuthority();
+                int colon = auth.lastIndexOf(':');
+                host = colon > 0 && auth.indexOf(']') < 0 ? auth.substring(0, colon) : auth;
+            }
+            if (host == null || host.isBlank()) {
+                throw new IllegalArgumentException("Invalid catalog URL");
+            }
+            String ascii = IDN.toASCII(host).toLowerCase(Locale.ROOT);
+            if (ascii.startsWith("www.")) {
+                ascii = ascii.substring(4);
+            }
+            if (blockedCatalogHost(ascii)) {
+                throw new IllegalArgumentException("Invalid catalog URL");
+            }
+            try {
+                for (InetAddress addr : InetAddress.getAllByName(ascii)) {
+                    if (nonPublicAddress(addr)) {
+                        throw new IllegalArgumentException("Invalid catalog URL");
+                    }
+                }
+            } catch (UnknownHostException ignored) {
+                // hostname non risolvibile qui: restano i controlli sul nome
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Invalid catalog URL");
+        }
+    }
+
+    static boolean blockedCatalogHost(String host) {
+        if (host == null || host.isEmpty() || "localhost".equals(host)) {
+            return true;
+        }
+        if (!host.contains(".") || host.startsWith(".") || host.endsWith(".")) {
+            return true;
+        }
+        if (host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".svc")
+                || host.endsWith(".localhost") || host.contains(".svc.")) {
+            return true;
+        }
+        if (host.contains(":")) {
+            return true;
+        }
+        if (host.matches("\\d{1,3}(\\.\\d{1,3}){1,3}")) {
+            return true;
+        }
+        if (host.matches("(?i)0x[0-9a-f]+(\\.(0x[0-9a-f]+|\\d{1,3}))+")) {
+            return true;
+        }
+        try {
+            InetAddress addr = InetAddress.getByName(host);
+            if (addr.getHostAddress().equals(host) || nonPublicAddress(addr)) {
+                return true;
+            }
+        } catch (UnknownHostException ignored) {
+            return false;
+        }
+        return false;
+    }
+
+    static boolean nonPublicAddress(InetAddress addr) {
+        return addr.isAnyLocalAddress()
+                || addr.isLoopbackAddress()
+                || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress()
+                || addr.isMulticastAddress();
     }
 
     public static String sectorLabel(String vertical, Locale locale) {
@@ -161,5 +342,5 @@ public final class SectorOnboarding {
         };
     }
 
-    public record Addon(String code, int priceEur) {}
+    public record Addon(String code, Integer priceEur) {}
 }

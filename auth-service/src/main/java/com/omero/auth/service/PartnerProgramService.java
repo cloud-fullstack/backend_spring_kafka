@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Programma partner su feaci via {@link PartnerDb}, non JPA.
@@ -44,15 +47,26 @@ public class PartnerProgramService {
 
     private static final Logger log = LoggerFactory.getLogger(PartnerProgramService.class);
     private static final String PENDING_LEGAL = "pending-legal-review";
-    private static final Set<String> TYPES = Set.of("CUSTOM", "ZONE", "CODE", "DPA");
+    private static final Set<String> TYPES = Set.of("CUSTOM", "ZONE", "CODE", "DPA", "REFERRAL", "RESELLER");
+    private static final Set<String> INTERESTS = Set.of("REFERRAL", "RESELLER", "BOTH");
+    private static final Map<String, Set<String>> PARTNER_LOCALES = Map.of(
+            "IT", Set.of("it"),
+            "BE", Set.of("fr", "nl"),
+            "IE", Set.of("en"),
+            "ES", Set.of("es"),
+            "AT", Set.of("de"),
+            "DE", Set.of("de"),
+            "FR", Set.of("fr"));
     private static final Set<String> PURPOSES = Set.of(
             "account_terms", "partner_privacy", "rates_summary", "marketing", "profiling",
             "acts_as_business", "contract_accepted", "burdensome_clauses",
             "end_client_informed", "dpa_annex_3");
     private static final Set<String> PHASE_A_MANDATORY =
-            Set.of("account_terms", "partner_privacy", "rates_summary", "dpa_annex_3");
+            Set.of("account_terms", "partner_privacy");
     private static final Set<String> PHASE_A_OPTIONAL = Set.of("marketing", "profiling");
     private static final Set<String> APPROVED_STATUSES = Set.of("APPROVED", "ACTIVE");
+    private static final int APPLY_MAX_PER_HOUR = 8;
+    private final ConcurrentHashMap<String, Deque<Long>> applyHits = new ConcurrentHashMap<>();
 
     private final ObjectProvider<PartnerDb> partnerDb;
     private final UserRepository userRepository;
@@ -60,6 +74,7 @@ public class PartnerProgramService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwt;
     private final ObjectMapper objectMapper;
+    private final TurnstileService turnstileService;
 
     public PartnerProgramService(
             ObjectProvider<PartnerDb> partnerDb,
@@ -67,13 +82,15 @@ public class PartnerProgramService {
             ResellerRepository resellerRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenProvider jwt,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            TurnstileService turnstileService) {
         this.partnerDb = partnerDb;
         this.userRepository = userRepository;
         this.resellerRepository = resellerRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwt = jwt;
         this.objectMapper = objectMapper;
+        this.turnstileService = turnstileService;
     }
 
     public boolean available() {
@@ -85,22 +102,27 @@ public class PartnerProgramService {
     @Transactional
     public ApplicationResult apply(PartnerApplicationRequest req, HttpServletRequest http) {
         PartnerDb db = requireDb();
+        if (!turnstileService.verify(req.getTurnstileToken())) {
+            throw new IllegalArgumentException("Security verification failed");
+        }
         if (!req.getPassword().equals(req.getConfirmPassword())) {
             throw new IllegalArgumentException("Passwords do not match");
         }
-        if (!req.isAccountTerms() || !req.isRatesSummary() || !req.isDpaAnnex3()) {
+        if (!req.isAccountTerms()) {
             throw new IllegalArgumentException("Terms and conditions must be accepted");
         }
         String email = RegistrationService.normalizeEmail(req.getEmail());
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already registered");
         }
-        String interest = typeOf(req.getInterest());
+        String interest = interestOf(req.getInterest());
         String country = req.getCountry().trim().toUpperCase(Locale.ROOT);
+        String contractLocale = requireContractLocale(country, req.getContractLocale());
         requireProgramOpen(db);
         requirePhaseAConsentTexts(req);
         String ip = inetOrNull(clientIp(http));
         String ua = userAgent(http);
+        requireApplyRateLimit(ip);
 
         User user = new User();
         user.setEmail(email);
@@ -134,12 +156,12 @@ public class PartnerProgramService {
         UUID userId = user.getId();
         try {
             db.inTransaction(status -> {
-                UUID rid = insertReseller(db, userId, req, interest, country);
+                UUID rid = insertReseller(db, userId, req, interest, country, contractLocale);
                 insertPhaseAConsents(db, rid, userId, req, ip, ua);
-                try {
-                    insertContract(db, rid, "DPA");
-                } catch (RuntimeException e) {
-                    log.warn("feaci DPA contract not created at apply");
+                String localeKey = contractTemplateKey(country, contractLocale);
+                requirePublishedTemplates(db, interest, localeKey);
+                if ("RESELLER".equals(interest) || "BOTH".equals(interest)) {
+                    insertContract(db, rid, "DPA", localeKey);
                 }
                 return rid;
             });
@@ -200,7 +222,9 @@ public class PartnerProgramService {
         PartnerDb db = requireDb();
         String type = typeOf(rawType);
         FeaciReseller row = requireReseller(db, userId);
-        if (!"DPA".equals(type) && signedOfType(db, row.id(), "DPA") == null) {
+        String localeKey = contractTemplateKey(row.country(), row.contractLocale());
+        boolean needsDpa = "RESELLER".equals(type) || "CUSTOM".equals(type) || "ZONE".equals(type);
+        if (needsDpa && !"DPA".equals(type) && signedOfType(db, row.id(), "DPA") == null) {
             throw new IllegalArgumentException("DPA must be signed");
         }
         try {
@@ -210,14 +234,18 @@ public class PartnerProgramService {
             }
             Map<String, Object> existing = unsignedOfType(db, row.id(), type);
             if (existing != null) {
-                Template tpl = latestTemplate(db, type);
+                Template tpl = latestTemplate(db, type, localeKey);
                 if (tpl != null && tpl.published() && Boolean.TRUE.equals(existing.get("draftOnly"))) {
-                    refreshFromPublishedTemplate(db, UUID.fromString(String.valueOf(existing.get("id"))), tpl);
+                    refreshFromPublishedTemplate(
+                            db,
+                            UUID.fromString(String.valueOf(existing.get("id"))),
+                            row.id(),
+                            tpl);
                     return getContract(db, row.id(), UUID.fromString(String.valueOf(existing.get("id"))));
                 }
                 return existing;
             }
-            return db.inTransaction(status -> insertContract(db, row.id(), type));
+            return db.inTransaction(status -> insertContract(db, row.id(), type, localeKey));
         } catch (DataAccessException e) {
             log.warn("feaci ensureContract failed");
             throw new IllegalArgumentException("Contract template not available");
@@ -309,12 +337,24 @@ public class PartnerProgramService {
         return t;
     }
 
+    static String interestOf(String raw) {
+        if (raw == null) {
+            throw new IllegalArgumentException("Invalid request");
+        }
+        String t = raw.trim().toUpperCase(Locale.ROOT);
+        if (!INTERESTS.contains(t)) {
+            throw new IllegalArgumentException("Invalid request");
+        }
+        return t;
+    }
+
     static int rateBps(String type) {
         return switch (type) {
             case "CUSTOM" -> 1500;
+            case "REFERRAL" -> 0;
             case "ZONE" -> 1000;
             case "CODE" -> 700;
-            case "DPA" -> 0;
+            case "DPA", "RESELLER" -> 0;
             default -> throw new IllegalArgumentException("Invalid request");
         };
     }
@@ -323,8 +363,9 @@ public class PartnerProgramService {
     static int oneTimeRateBps(String type) {
         return switch (type) {
             case "CUSTOM" -> 2500;
+            case "REFERRAL" -> 0;
             case "ZONE" -> 1500;
-            case "CODE", "DPA" -> 0;
+            case "CODE", "DPA", "RESELLER" -> 0;
             default -> throw new IllegalArgumentException("Invalid request");
         };
     }
@@ -411,7 +452,8 @@ public class PartnerProgramService {
     }
 
     private UUID insertReseller(
-            PartnerDb db, UUID userId, PartnerApplicationRequest req, String interest, String country) {
+            PartnerDb db, UUID userId, PartnerApplicationRequest req, String interest, String country,
+            String contractLocale) {
         MapSqlParameterSource p = new MapSqlParameterSource()
                 .addValue("userId", userId)
                 .addValue("first", req.getFirstName().trim())
@@ -421,16 +463,18 @@ public class PartnerProgramService {
                 .addValue("legal", req.getLegalName().trim())
                 .addValue("country", country)
                 .addValue("vat", req.getVatNumber().trim())
+                .addValue("address", req.getAddress() == null ? null : req.getAddress().trim())
                 .addValue("interest", interest)
+                .addValue("locale", contractLocale)
                 .addValue("notes", applicationNotes(req));
         return db.named().queryForObject("""
                 INSERT INTO resellers (
                     user_id, contact_first_name, contact_last_name, contact_email, contact_phone,
-                    legal_name, country, vat_number, interest, notes,
+                    legal_name, country, vat_number, address, interest, contract_locale, notes,
                     privacy_accepted_at, terms_summary_ack_at)
                 VALUES (
                     :userId, :first, :last, :email, :phone,
-                    :legal, :country, :vat, :interest, :notes, now(), now())
+                    :legal, :country, :vat, :address, :interest, :locale, :notes, now(), now())
                 RETURNING id
                 """, p, (rs, i) -> rs.getObject("id", UUID.class));
     }
@@ -454,8 +498,6 @@ public class PartnerProgramService {
         Map<String, PartnerConsentDto> byPurpose = consentsByPurpose(req.getConsents());
         insertConsentFrom(db, rid, userId, "account_terms", true, byPurpose, ip, ua);
         insertConsentFrom(db, rid, userId, "partner_privacy", true, byPurpose, ip, ua);
-        insertConsentFrom(db, rid, userId, "rates_summary", true, byPurpose, ip, ua);
-        insertConsentFrom(db, rid, userId, "dpa_annex_3", true, byPurpose, ip, ua);
         insertConsentFrom(db, rid, userId, "marketing", req.isMarketing(), byPurpose, ip, ua);
         insertConsentFrom(db, rid, userId, "profiling", req.isProfiling(), byPurpose, ip, ua);
     }
@@ -546,7 +588,7 @@ public class PartnerProgramService {
     private FeaciReseller findReseller(PartnerDb db, UUID userId) {
         try {
             return db.named().queryForObject("""
-                    SELECT id, legal_name, country, vat_number, interest, status
+                    SELECT id, legal_name, country, vat_number, interest, status, contract_locale
                       FROM resellers
                      WHERE user_id = :uid
                     """, new MapSqlParameterSource("uid", userId),
@@ -556,7 +598,8 @@ public class PartnerProgramService {
                             rs.getString("country"),
                             rs.getString("vat_number"),
                             rs.getString("interest"),
-                            normalizedStatus(rs.getString("status"))));
+                            normalizedStatus(rs.getString("status")),
+                            rs.getString("contract_locale")));
         } catch (EmptyResultDataAccessException e) {
             return null;
         }
@@ -666,13 +709,13 @@ public class PartnerProgramService {
         }
     }
 
-    private Map<String, Object> insertContract(PartnerDb db, UUID resellerId, String type) {
-        Template tpl = latestTemplate(db, type);
+    private Map<String, Object> insertContract(PartnerDb db, UUID resellerId, String type, String localeKey) {
+        Template tpl = latestTemplate(db, type, localeKey);
         if (tpl == null) {
             throw new IllegalArgumentException("Contract template not available");
         }
-        String body = tpl.body() == null ? "" : tpl.body();
-        String sha = templateSha(tpl.sha256());
+        String body = renderResellerPlaceholders(tpl.body() == null ? "" : tpl.body(), db, resellerId);
+        String sha = sha256Hex(body);
         MapSqlParameterSource p = new MapSqlParameterSource()
                 .addValue("rid", resellerId)
                 .addValue("type", type)
@@ -691,9 +734,29 @@ public class PartnerProgramService {
                 String.valueOf(tpl.version()), false, tpl.published());
     }
 
-    private void refreshFromPublishedTemplate(PartnerDb db, UUID contractId, Template tpl) {
-        String body = tpl.body() == null ? "" : tpl.body();
-        String sha = templateSha(tpl.sha256());
+    static String renderResellerPlaceholders(String body, String legalName, String address, String vat) {
+        String out = body == null ? "" : body;
+        out = out.replace("{{reseller_legal_name}}", legalName == null || legalName.isBlank() ? "—" : legalName);
+        out = out.replace("{{reseller_address}}", address == null || address.isBlank() ? "—" : address);
+        out = out.replace("{{reseller_vat}}", vat == null || vat.isBlank() ? "—" : vat);
+        return out;
+    }
+
+    private String renderResellerPlaceholders(String body, PartnerDb db, UUID resellerId) {
+        try {
+            return db.named().queryForObject("""
+                    SELECT legal_name, address, vat_number FROM resellers WHERE id = :id
+                    """, new MapSqlParameterSource("id", resellerId),
+                    (rs, i) -> renderResellerPlaceholders(
+                            body, rs.getString("legal_name"), rs.getString("address"), rs.getString("vat_number")));
+        } catch (EmptyResultDataAccessException e) {
+            return renderResellerPlaceholders(body, null, null, null);
+        }
+    }
+
+    private void refreshFromPublishedTemplate(PartnerDb db, UUID contractId, UUID resellerId, Template tpl) {
+        String body = renderResellerPlaceholders(tpl.body() == null ? "" : tpl.body(), db, resellerId);
+        String sha = sha256Hex(body);
         db.named().update("""
                 UPDATE reseller_contracts
                    SET rendered_body = :body, body_sha256 = :sha, template_id = :tid
@@ -705,15 +768,63 @@ public class PartnerProgramService {
                 .addValue("id", contractId));
     }
 
-    private Template latestTemplate(PartnerDb db, String type) {
+    static String requireContractLocale(String country, String raw) {
+        String lang = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        Set<String> allowed = PARTNER_LOCALES.get(country);
+        if (allowed == null || !allowed.contains(lang)) {
+            throw new IllegalArgumentException("Invalid contract language");
+        }
+        return lang;
+    }
+
+    /** it per l'Italia; lingua-PAESE per gli altri (fr-BE, de-AT). */
+    static String contractTemplateKey(String country, String language) {
+        return SectorOnboarding.contractTemplateLocale(country, language);
+    }
+
+    private void requirePublishedTemplates(PartnerDb db, String interest, String localeKey) {
+        if ("RESELLER".equals(interest) || "BOTH".equals(interest)) {
+            requirePublishedTemplate(db, "DPA", localeKey);
+            requirePublishedTemplate(db, "RESELLER", localeKey);
+        }
+        if ("REFERRAL".equals(interest) || "BOTH".equals(interest)) {
+            requirePublishedTemplate(db, "REFERRAL", localeKey);
+        }
+    }
+
+    private void requirePublishedTemplate(PartnerDb db, String type, String localeKey) {
+        Template t = latestTemplate(db, type, localeKey);
+        if (t == null || !t.published()) {
+            throw new IllegalArgumentException("Contract template not available");
+        }
+    }
+
+    private void requireApplyRateLimit(String ip) {
+        String key = ip == null || ip.isBlank() ? "unknown" : ip;
+        long now = System.currentTimeMillis();
+        Deque<Long> q = applyHits.computeIfAbsent(key, k -> new ArrayDeque<>());
+        synchronized (q) {
+            while (!q.isEmpty() && now - q.peekFirst() >= 3_600_000L) {
+                q.removeFirst();
+            }
+            if (q.size() >= APPLY_MAX_PER_HOUR) {
+                throw new IllegalArgumentException("Too many attempts");
+            }
+            q.addLast(now);
+        }
+    }
+
+    private Template latestTemplate(PartnerDb db, String type, String localeKey) {
         try {
             return db.named().queryForObject("""
                     SELECT id, type, version, title, body_markdown, body_sha256, published_at
                       FROM contract_templates
-                     WHERE type = :type
+                     WHERE type = :type AND locale = :locale AND retired_at IS NULL
                      ORDER BY (published_at IS NOT NULL) DESC, version DESC
                      LIMIT 1
-                    """, new MapSqlParameterSource("type", type),
+                    """, new MapSqlParameterSource()
+                            .addValue("type", type)
+                            .addValue("locale", localeKey),
                     (rs, i) -> new Template(
                             rs.getObject("id", UUID.class),
                             rs.getString("type"),
@@ -800,7 +911,7 @@ public class PartnerProgramService {
         return activity + "\n\n" + intro;
     }
 
-    static String clientIp(HttpServletRequest request) {
+    public static String clientIp(HttpServletRequest request) {
         if (request == null) {
             return null;
         }
@@ -826,7 +937,7 @@ public class PartnerProgramService {
         return request.getRemoteAddr();
     }
 
-    private static String userAgent(HttpServletRequest request) {
+    public static String userAgent(HttpServletRequest request) {
         if (request == null) {
             return null;
         }
@@ -886,7 +997,8 @@ public class PartnerProgramService {
     }
 
     private record FeaciReseller(
-            UUID id, String legalName, String country, String vat, String interest, String status) {}
+            UUID id, String legalName, String country, String vat, String interest, String status,
+            String contractLocale) {}
 
     private record LegalDoc(UUID id, String version) {}
 

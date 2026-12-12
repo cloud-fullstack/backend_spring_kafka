@@ -12,6 +12,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
@@ -34,6 +35,7 @@ public class RegistrationOtpService {
     private final UserRepository userRepository;
     private final RegistrationService registrationService;
     private final TurnstileService turnstileService;
+    private final PasswordEncoder passwordEncoder;
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String mailFrom;
     private final String smtpPassword;
@@ -50,6 +52,7 @@ public class RegistrationOtpService {
             UserRepository userRepository,
             RegistrationService registrationService,
             TurnstileService turnstileService,
+            PasswordEncoder passwordEncoder,
             ObjectProvider<JavaMailSender> mailSender,
             @Value("${app.mail-from:}") String mailFrom,
             @Value("${SPRING_MAIL_FROM:}") String springMailFrom,
@@ -62,6 +65,7 @@ public class RegistrationOtpService {
         this.userRepository = userRepository;
         this.registrationService = registrationService;
         this.turnstileService = turnstileService;
+        this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
         this.mailFrom = withDisplayName(firstNonBlank(mailFrom, smtpFrom, springMailFrom));
         this.smtpPassword = firstNonBlank(smtpPasswordEnv, springMailPassword, springMailPasswordEnv);
@@ -87,6 +91,10 @@ public class RegistrationOtpService {
     }
 
     public void start(RegisterRequest request) {
+        start(request, null);
+    }
+
+    public void start(RegisterRequest request, ContractAcceptanceService.Evidence ev) {
         if (!turnstileService.verify(request.getTurnstileToken())) {
             throw new IllegalArgumentException("Security verification failed");
         }
@@ -95,7 +103,8 @@ public class RegistrationOtpService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already registered");
         }
-        issue(email, copy(request), false);
+        registrationService.preflight(request);
+        issue(email, copy(request), false, ev);
     }
 
     public void resend(String rawEmail) {
@@ -105,10 +114,15 @@ public class RegistrationOtpService {
             removePending(email);
             throw new IllegalArgumentException("Invalid request");
         }
-        issue(email, current.request, true);
+        issue(email, current.request, true, current.evidence);
     }
 
     public RegistrationService.Result verify(String rawEmail, String code) {
+        return verify(rawEmail, code, null);
+    }
+
+    public RegistrationService.Result verify(
+            String rawEmail, String code, ContractAcceptanceService.Evidence ev) {
         String email = RegistrationService.normalizeEmail(rawEmail);
         Pending current = getPending(email);
         if (current == null || current.expires.isBefore(Instant.now())) {
@@ -125,12 +139,14 @@ public class RegistrationOtpService {
             throw new IllegalArgumentException("Invalid code");
         }
         removePending(email);
-        RegistrationService.Result result = registrationService.registerCustomer(current.request);
+        ContractAcceptanceService.Evidence proof = current.evidence != null ? current.evidence : ev;
+        RegistrationService.Result result = registrationService.registerCustomerWithHash(current.request, proof);
         sendWelcomeMail(email, current.request);
         return result;
     }
 
-    private void issue(String email, RegisterRequest request, boolean resend) {
+    private void issue(String email, RegisterRequest request, boolean resend,
+                       ContractAcceptanceService.Evidence ev) {
         Pending existing = getPending(email);
         Instant now = Instant.now();
         if (resend && existing != null && existing.lastSent.plus(RESEND_COOLDOWN).isAfter(now)) {
@@ -139,7 +155,9 @@ public class RegistrationOtpService {
         String code = String.format(Locale.ROOT, "%06d", RNG.nextInt(1_000_000));
         Instant expires = now.plus(ttl);
         sendMail(email, code, request.getCountry(), expires);
-        putPending(email, new Pending(request, sha256(code), expires, now, 0));
+        Pending p = new Pending(request, sha256(code), expires, now, 0);
+        p.evidence = ev;
+        putPending(email, p);
     }
 
     private void sendWelcomeMail(String to, RegisterRequest request) {
@@ -218,13 +236,14 @@ public class RegistrationOtpService {
         }
     }
 
-    private static RegisterRequest copy(RegisterRequest src) {
+    private RegisterRequest copy(RegisterRequest src) {
+        String hashed = passwordEncoder.encode(src.getPassword());
         return RegisterRequest.builder()
                 .firstName(src.getFirstName())
                 .lastName(src.getLastName())
                 .email(src.getEmail())
-                .password(src.getPassword())
-                .confirmPassword(src.getConfirmPassword())
+                .password(hashed)
+                .confirmPassword(hashed)
                 .vertical(src.getVertical())
                 .companyName(src.getCompanyName())
                 .bookingNotificationEmail(src.getBookingNotificationEmail())
@@ -232,6 +251,7 @@ public class RegistrationOtpService {
                 .country(src.getCountry())
                 .referralCode(src.getReferralCode())
                 .onboardingProfile(src.getOnboardingProfile())
+                .planIntent(src.getPlanIntent())
                 .dpaAccepted(src.isDpaAccepted())
                 .build();
     }
@@ -315,12 +335,13 @@ public class RegistrationOtpService {
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    static final class Pending {
+    public static final class Pending {
         public RegisterRequest request;
         public byte[] otpHash;
         public Instant expires;
         public Instant lastSent;
         public int attempts;
+        public ContractAcceptanceService.Evidence evidence;
 
         Pending() {}
 

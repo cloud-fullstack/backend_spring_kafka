@@ -54,6 +54,10 @@ public class PartnerApplicationRequest {
     @Size(max = 20)
     private String vatNumber;
 
+    @NotBlank
+    @Size(max = 255)
+    private String address;
+
     @Size(max = 200)
     private String activity;
 
@@ -61,17 +65,21 @@ public class PartnerApplicationRequest {
     @Size(min = 50, max = 4000)
     private String intro;
 
-    /** CUSTOM | ZONE | CODE — un solo valore, CHECK su resellers.interest. */
+    /** REFERRAL | RESELLER | BOTH — CHECK su resellers.interest (allineare SQL prima del flag API). */
     @NotBlank
     private String interest;
+
+    /** Lingua del contratto (it, en, es, fr, nl, de). Il server la combina col paese (it vs fr-BE). */
+    @NotBlank
+    @Pattern(regexp = "^(it|en|es|fr|nl|de)$")
+    private String contractLocale;
 
     @AssertTrue
     private boolean accountTerms;
 
-    @AssertTrue
+    /** Accettati col contratto in area riservata; il form pubblico li invia a false. */
     private boolean ratesSummary;
 
-    @AssertTrue
     private boolean dpaAnnex3;
 
     private boolean marketing;
@@ -79,4 +87,7 @@ public class PartnerApplicationRequest {
 
     @Builder.Default
     private List<PartnerConsentDto> consents = new ArrayList<>();
+
+    @Size(max = 2048)
+    private String turnstileToken;
 }

@@ -2,6 +2,7 @@ package com.omero.auth.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,14 +13,54 @@ class SectorOnboardingTest {
     @Test
     void medicalGetsArt9AndCalendarTeaser() {
         assertTrue(SectorOnboarding.needsArt9("medical", Map.of()));
-        assertEquals(690, SectorOnboarding.teaserAddon("medical").priceEur());
+        assertEquals("calendar_professional", SectorOnboarding.teaserAddon("medical").code());
+        org.junit.jupiter.api.Assertions.assertNull(SectorOnboarding.teaserAddon("medical").priceEur());
         assertTrue(SectorOnboarding.contractPaths("medical", Map.of()).contains("/dpa#art9"));
+        assertTrue(SectorOnboarding.contractPaths("medical", Map.of(
+                "contractLanguage", "nl", "contractCountry", "BE")).contains("/dpa?lang=nl&country=BE#art9"));
     }
 
     @Test
     void hospitalityGetsIcalNotArt9() {
+        assertEquals("booking_airbnb", SectorOnboarding.teaserAddon("hospitality").code());
         assertEquals(490, SectorOnboarding.teaserAddon("hospitality").priceEur());
         assertEquals(2, SectorOnboarding.contractPaths("hospitality", Map.of()).size());
+    }
+
+    @Test
+    void publishingKeepsCatalogUrlAndShopAddon() {
+        assertEquals("shop_integration", SectorOnboarding.teaserAddon("publishing").code());
+        assertEquals(890, SectorOnboarding.teaserAddon("publishing").priceEur());
+        String json = SectorOnboarding.toJson("publishing", Map.of(
+                "catalogTitles", "lt100",
+                "shopIntegration", "shopify",
+                "catalogUrl", "https://editore.example/catalogo",
+                "isbnLookup", "yes"));
+        assertTrue(json.contains("catalogUrl"));
+        assertTrue(!json.contains("isbnLookup"));
+        assertTrue(json.contains("https://"));
+        String prefixed = SectorOnboarding.toJson("publishing", Map.of(
+                "catalogTitles", "lt100",
+                "shopIntegration", "info",
+                "catalogUrl", "catalogo.editore.example"));
+        assertTrue(prefixed.contains("https://catalogo.editore.example"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> SectorOnboarding.toJson("publishing", Map.of("catalogUrl", "nientehost")));
+        for (String bad : List.of(
+                "http://127.0.0.1/",
+                "http://10.0.0.5/",
+                "http://169.254.169.254/",
+                "http://localhost/",
+                "http://servizio.omero-ns.svc.cluster.local/",
+                "http://intranet.local/",
+                "http://127.1/",
+                "http://0x7f.1/")) {
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalArgumentException.class,
+                    () -> SectorOnboarding.normalizeCatalogUrl(bad),
+                    bad);
+        }
     }
 
     @Test
@@ -29,5 +70,72 @@ class SectorOnboardingTest {
                 "secret", "nope"));
         assertTrue(json.contains("Via Roma 1"));
         assertTrue(!json.contains("secret"));
+    }
+
+    @Test
+    void contractLocaleIsKeptEvenForSectorsWithoutFields() {
+        Map<String, String> out = SectorOnboarding.sanitize("restaurant", Map.of(
+                "contractCountry", "be", "contractLanguage", "NL", "contractAccepted", "yes",
+                "contractVersion", "1.4", "junk", "x"));
+        assertEquals("BE", out.get("contractCountry"));
+        assertEquals("nl", out.get("contractLanguage"));
+        assertEquals("yes", out.get("contractAccepted"));
+        assertTrue(!out.containsKey("junk"));
+    }
+
+    @Test
+    void invalidCountryLanguagePairIsRejected() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                SectorOnboarding.sanitize("publishing", Map.of("contractCountry", "IE", "contractLanguage", "nl")));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                SectorOnboarding.sanitize("publishing", Map.of("contractCountry", "FR", "contractLanguage", "fr")));
+    }
+
+    @Test
+    void austriaWithGermanIsAccepted() {
+        Map<String, String> out = SectorOnboarding.sanitize("publishing",
+                Map.of("contractCountry", "at", "contractLanguage", "de"));
+        assertEquals("AT", out.get("contractCountry"));
+        assertEquals("de", out.get("contractLanguage"));
+    }
+
+    @Test
+    void acceptanceOtherThanYesIsDropped() {
+        Map<String, String> out = SectorOnboarding.sanitize("publishing", Map.of("contractAccepted", "true"));
+        assertTrue(!out.containsKey("contractAccepted"));
+    }
+
+    @Test
+    void requireAcceptedContractRejectsMissingOutdatedAndMismatch() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> SectorOnboarding.requireAcceptedContract(null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> SectorOnboarding.requireAcceptedContract(Map.of("contractCountry", "IT", "contractLanguage", "it")));
+        Map<String, String> old = Map.of(
+                "contractCountry", "IT", "contractLanguage", "it",
+                "contractAccepted", "yes", "contractVersion", "1.0");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> SectorOnboarding.requireAcceptedContract(old));
+        Map<String, String> ok = Map.of(
+                "contractCountry", "IT", "contractLanguage", "it",
+                "contractAccepted", "yes", "contractVersion", "1.4");
+        SectorOnboarding.requireAcceptedContract(ok);
+    }
+
+    @Test
+    void invalidActivationAndBandAreRejected() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                SectorOnboarding.sanitize("publishing", Map.of("activationMode", "whatever")));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                SectorOnboarding.sanitize("ecommerce", Map.of("productRange", "huge")));
+    }
+
+    @Test
+    void templateLocaleUsesCountryForNonItaly() {
+        assertEquals("it", SectorOnboarding.contractTemplateLocale("IT", "it"));
+        assertEquals("fr-BE", SectorOnboarding.contractTemplateLocale("BE", "fr"));
+        assertEquals("nl-BE", SectorOnboarding.contractTemplateLocale("be", "NL"));
+        assertEquals("en-IE", SectorOnboarding.contractTemplateLocale("IE", "en"));
+        assertEquals("es-ES", SectorOnboarding.contractTemplateLocale("ES", "es"));
     }
 }

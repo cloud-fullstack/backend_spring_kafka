@@ -47,7 +47,8 @@ public class SecurityConfig {
                                 "/api/auth/forgot-password", "/api/auth/reset-password",
                                 "/webhooks/lemonsqueezy", "/webhooks/stripe",
                                 "/api/billing/waitlist").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/billing/plans", "/api/auth/social/config").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/billing/plans", "/api/auth/social/config",
+                                "/api/legal/direct-contract").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)

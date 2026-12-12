@@ -137,6 +137,12 @@ stripe:
 # PARTNER_DATASOURCE_URL / USERNAME / PASSWORD: oggi in omero-subscriptions-secrets
 # perché /api/reseller passa da omero-omero-subscriptions (anche telemaco.app).
 # Dopo lo split PROD: telemaco-subscriptions-secrets.
+# PROD: always false. DEV only: LEGAL_DIRECT_CONTRACT_INCLUDE_DRAFT=true so
+# DirectContractQuery may read legal_documents.status=draft (never apply approved test rows on telemaco_db).
+legal:
+  direct-contract:
+    include-draft: ${LEGAL_DIRECT_CONTRACT_INCLUDE_DRAFT:false}
+
 partner:
   datasource:
     url: ${PARTNER_DATASOURCE_URL:}

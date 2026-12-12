@@ -7,7 +7,6 @@ import com.omero.auth.dto.LoginRequest;
 import com.omero.auth.dto.RegisterRequest;
 import com.omero.auth.dto.RegisterVerifyRequest;
 import com.omero.auth.dto.ResetPasswordRequest;
-import com.omero.auth.dto.ResellerRegisterRequest;
 import com.omero.auth.dto.SocialLoginResponse;
 import com.omero.auth.dto.SocialUser;
 import com.omero.auth.dto.TenantSettingsRequest;
@@ -18,9 +17,12 @@ import com.omero.auth.repository.UserRepository;
 import com.omero.auth.security.JwtTokenProvider;
 import com.omero.auth.service.PasswordResetService;
 import com.omero.auth.service.PlanAccessService;
+import com.omero.auth.service.ContractAcceptanceService;
+import com.omero.auth.service.PartnerProgramService;
 import com.omero.auth.service.RegistrationOtpService;
 import com.omero.auth.service.RegistrationService;
 import com.omero.auth.service.SocialTokenValidator;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -54,19 +56,24 @@ public class AuthController {
     }
 
     @PostMapping("/register/start")
-    public ResponseEntity<Map<String, Object>> startRegister(@RequestBody @Valid RegisterRequest request) {
-        registrationOtpService.start(request);
+    public ResponseEntity<Map<String, Object>> startRegister(
+            @RequestBody @Valid RegisterRequest request, HttpServletRequest http) {
+        registrationOtpService.start(request, evidence(http));
         return ResponseEntity.ok(Map.of("success", true, "pending", true));
     }
 
     @PostMapping("/register")
-    public ResponseEntity<Map<String, Object>> register(@RequestBody @Valid RegisterRequest request) {
-        return startRegister(request);
+    public ResponseEntity<Map<String, Object>> register(
+            @RequestBody @Valid RegisterRequest request, HttpServletRequest http) {
+        return startRegister(request, http);
     }
 
     @PostMapping("/register/verify")
-    public ResponseEntity<AuthResponse> verifyRegister(@RequestBody @Valid RegisterVerifyRequest request) {
-        RegistrationService.Result result = registrationOtpService.verify(request.getEmail(), request.getCode());
+    public ResponseEntity<AuthResponse> verifyRegister(
+            @RequestBody @Valid RegisterVerifyRequest request,
+            HttpServletRequest http) {
+        RegistrationService.Result result = registrationOtpService.verify(
+                request.getEmail(), request.getCode(), evidence(http));
         String token = jwtTokenProvider.generateToken(result.user());
         return ResponseEntity.ok(AuthResponse.builder()
                 .success(true)
@@ -82,14 +89,8 @@ public class AuthController {
     }
 
     @PostMapping("/reseller/register")
-    public ResponseEntity<AuthResponse> registerReseller(@RequestBody @Valid ResellerRegisterRequest request) {
-        RegistrationService.Result result = registrationService.registerReseller(request);
-        return ResponseEntity.ok(AuthResponse.builder()
-                .success(true)
-                .code("RESELLER_PENDING")
-                .token(null)
-                .referralCode(result.referralCode())
-                .build());
+    public ResponseEntity<Void> registerReseller() {
+        return ResponseEntity.status(410).build();
     }
 
     @PostMapping("/forgot-password")
@@ -167,13 +168,16 @@ public class AuthController {
     }
 
     @PostMapping("/complete-profile")
-    public ResponseEntity<Map<String, Object>> completeProfile(@RequestBody @Valid CompleteProfileRequest request) {
+    public ResponseEntity<Map<String, Object>> completeProfile(
+            @RequestBody @Valid CompleteProfileRequest request,
+            HttpServletRequest http) {
         registrationService.completeProfile(
                 currentUserId(),
                 request.getVertical(),
                 request.getCompanyName(),
                 request.getBookingNotificationEmail(),
-                request.getOnboardingProfile());
+                request.getOnboardingProfile(),
+                evidence(http));
         return ResponseEntity.ok(Map.of("success", true));
     }
 
@@ -223,6 +227,12 @@ public class AuthController {
         body.put("bookingNotificationEmail", bookingNotificationEmail);
         body.put("profileIncomplete", user != null && tenantVerticalMissing(user));
         return ResponseEntity.ok(body);
+    }
+
+    private static ContractAcceptanceService.Evidence evidence(HttpServletRequest http) {
+        return new ContractAcceptanceService.Evidence(
+                PartnerProgramService.clientIp(http),
+                PartnerProgramService.userAgent(http));
     }
 
     private UUID currentUserId() {

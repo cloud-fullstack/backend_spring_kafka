@@ -30,9 +30,17 @@ final class SectorWelcomeMail {
         b.append("<li>").append(it ? "Piano Pro: €" : "Pro plan: €").append(pro)
                 .append(it ? "/mese (IVA esclusa)" : "/month (VAT excluded)").append("</li>");
         if (addon != null) {
-            b.append("<li>").append(it ? "Integrazione opzionale: €" : "Optional integration: €")
-                    .append(addon.priceEur()).append(it ? " una tantum (attivabile dopo)" : " one-off (activate later)")
-                    .append("</li>");
+            b.append("<li>");
+            if (addon.priceEur() == null) {
+                b.append(it
+                        ? "Integrazione opzionale: su preventivo (attivabile dopo)"
+                        : "Optional integration: on quote (activate later)");
+            } else {
+                b.append(it ? "Integrazione opzionale: €" : "Optional integration: €")
+                        .append(addon.priceEur())
+                        .append(it ? " una tantum (attivabile dopo)" : " one-off (activate later)");
+            }
+            b.append("</li>");
         }
         b.append("</ul>");
         b.append("<p style=\"margin:0 0 12px 0\">");

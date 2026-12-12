@@ -13,6 +13,7 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Properties;
 import java.util.UUID;
@@ -22,6 +23,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -36,6 +38,7 @@ class RegistrationOtpServiceTest {
     @Mock TurnstileService turnstileService;
     @Mock ObjectProvider<JavaMailSender> mailSender;
     @Mock JavaMailSender sender;
+    @Mock PasswordEncoder passwordEncoder;
 
     RegistrationOtpService service;
 
@@ -45,13 +48,12 @@ class RegistrationOtpServiceTest {
         lenient().when(sender.createMimeMessage())
                 .thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
         lenient().when(turnstileService.verify(any())).thenReturn(true);
+        lenient().when(passwordEncoder.encode(any())).thenReturn(
+                "$2a$10$" + "a".repeat(53));
         service = new RegistrationOtpService(
-                userRepository, registrationService, turnstileService, mailSender,
-                // app.mail-from, SPRING_MAIL_FROM, SMTP_FROM
+                userRepository, registrationService, turnstileService, passwordEncoder, mailSender,
                 "noreply@example.com", "", "",
-                // spring.mail.password, SMTP_PASSWORD, SPRING_MAIL_PASSWORD
                 "smtp-secret", "", "",
-                // frontend-base-url, ttl-minutes
                 "https://omero.dev", 10);
     }
 
@@ -71,14 +73,15 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         User user = new User();
         user.setId(UUID.randomUUID());
-        when(registrationService.registerCustomer(any())).thenReturn(new RegistrationService.Result(user, null));
+        when(registrationService.registerCustomerWithHash(any(), any()))
+                .thenReturn(new RegistrationService.Result(user, null));
 
         service.start(base());
         String code = capturedCode();
         RegistrationService.Result result = service.verify("new@example.com", code);
 
         assertEquals(user.getId(), result.user().getId());
-        verify(registrationService).registerCustomer(any());
+        verify(registrationService).registerCustomerWithHash(any(), any());
         verify(sender, times(2)).send(any(MimeMessage.class));
     }
 
@@ -100,7 +103,8 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         User user = new User();
         user.setId(UUID.randomUUID());
-        when(registrationService.registerCustomer(any())).thenReturn(new RegistrationService.Result(user, null));
+        when(registrationService.registerCustomerWithHash(any(), any()))
+                .thenReturn(new RegistrationService.Result(user, null));
         AtomicInteger n = new AtomicInteger();
         when(sender.createMimeMessage()).thenAnswer(inv -> {
             if (n.getAndIncrement() >= 1) {
@@ -121,7 +125,7 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         service.start(base());
         assertThrows(IllegalArgumentException.class, () -> service.verify("new@example.com", "000000"));
-        verify(registrationService, never()).registerCustomer(any());
+        verify(registrationService, never()).registerCustomerWithHash(any(), any());
     }
 
     @Test
@@ -145,6 +149,64 @@ class RegistrationOtpServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.start(base()));
         assertEquals("Security verification failed", ex.getMessage());
         verify(sender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void contractPreflightFailureStopsBeforeMail() {
+        when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        doThrow(new IllegalArgumentException("Contract not published"))
+                .when(registrationService).preflight(any());
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.start(base()));
+        assertEquals("Contract not published", ex.getMessage());
+        verify(sender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void pendingRequestCarriesHashNotPlainPassword() throws Exception {
+        when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        when(registrationService.registerCustomerWithHash(any(), any()))
+                .thenReturn(new RegistrationService.Result(user, null));
+        service.start(base());
+        service.verify("new@example.com", capturedCode());
+        ArgumentCaptor<RegisterRequest> req = ArgumentCaptor.forClass(RegisterRequest.class);
+        verify(registrationService).registerCustomerWithHash(req.capture(), any());
+        assertNotEquals("secret1", req.getValue().getPassword());
+        assertTrue(req.getValue().getPassword().startsWith("$2"));
+        assertEquals(req.getValue().getPassword(), req.getValue().getConfirmPassword());
+    }
+
+    @Test
+    void evidenceFromStartIsUsedAtVerify() throws Exception {
+        when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        when(registrationService.registerCustomerWithHash(any(), any()))
+                .thenReturn(new RegistrationService.Result(user, null));
+        ContractAcceptanceService.Evidence atStart = new ContractAcceptanceService.Evidence("203.0.113.5", "UA-start");
+        ContractAcceptanceService.Evidence atVerify = new ContractAcceptanceService.Evidence("198.51.100.9", "UA-verify");
+        service.start(base(), atStart);
+        service.verify("new@example.com", capturedCode(), atVerify);
+        ArgumentCaptor<ContractAcceptanceService.Evidence> ev =
+                ArgumentCaptor.forClass(ContractAcceptanceService.Evidence.class);
+        verify(registrationService).registerCustomerWithHash(any(), ev.capture());
+        assertEquals(atStart, ev.getValue());
+    }
+
+    /** Redis stores Pending as JSON: the evidence must survive the round trip or multi-replica OTP breaks. */
+    @Test
+    void pendingWithEvidenceSurvivesJsonRoundTrip() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+        om.findAndRegisterModules();
+        RegistrationOtpService.Pending p = new RegistrationOtpService.Pending();
+        p.request = base();
+        p.otpHash = new byte[] {1, 2, 3};
+        p.expires = java.time.Instant.now().plusSeconds(60);
+        p.lastSent = java.time.Instant.now();
+        p.evidence = new ContractAcceptanceService.Evidence("203.0.113.5", "UA");
+        RegistrationOtpService.Pending back = om.readValue(om.writeValueAsString(p), RegistrationOtpService.Pending.class);
+        assertEquals(p.evidence, back.evidence);
     }
 
     private String capturedCode() throws Exception {

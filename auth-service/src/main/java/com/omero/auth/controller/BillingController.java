@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -42,6 +43,17 @@ public class BillingController {
     private final SubscriptionPlanRepository planRepository;
     private final PlanWaitlistService waitlist;
     private final SubscriptionRefundService refunds;
+    /** Not sold in Dashboard; rows stay in DB (FK). Do not DELETE. */
+    private static final Set<String> HIDDEN_CATALOG_CODES = Set.of(
+            "whatsapp",
+            "whatsapp_extra",
+            "whatsapp_new_number",
+            "whatsapp_number_setup",
+            "jolly",
+            "jolly_keyboard",
+            "ical_integration",
+            "shop_integration");
+
     private final String plansProvider;
 
     public BillingController(
@@ -69,8 +81,7 @@ public class BillingController {
         List<Map<String, Object>> addons = new java.util.ArrayList<>();
         for (SubscriptionPlan p : planRepository.findAllByOrderBySortOrderAsc()) {
             if (p.getCode() == null || "demo".equalsIgnoreCase(p.getCode())
-                    || "whatsapp_new_number".equalsIgnoreCase(p.getCode())
-                    || "whatsapp_number_setup".equalsIgnoreCase(p.getCode())) {
+                    || HIDDEN_CATALOG_CODES.contains(p.getCode().toLowerCase())) {
                 continue;
             }
             Map<String, Object> row = toPublic(p);

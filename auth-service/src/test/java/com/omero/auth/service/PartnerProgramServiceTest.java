@@ -24,7 +24,20 @@ class PartnerProgramServiceTest {
         assertEquals("ZONE", PartnerProgramService.typeOf("ZONE"));
         assertEquals("CODE", PartnerProgramService.typeOf(" code "));
         assertEquals("DPA", PartnerProgramService.typeOf("dpa"));
+        assertEquals("REFERRAL", PartnerProgramService.typeOf("referral"));
+        assertEquals("RESELLER", PartnerProgramService.typeOf("reseller"));
         assertThrows(IllegalArgumentException.class, () -> PartnerProgramService.typeOf("BRIEF"));
+        assertEquals("BOTH", PartnerProgramService.interestOf("both"));
+        assertEquals("RESELLER", PartnerProgramService.interestOf("RESELLER"));
+        assertEquals("fr", PartnerProgramService.requireContractLocale("BE", "FR"));
+        assertEquals("fr-BE", PartnerProgramService.contractTemplateKey("BE", "fr"));
+        assertEquals("Web SRL, —, BE123",
+                PartnerProgramService.renderResellerPlaceholders(
+                        "{{reseller_legal_name}}, {{reseller_address}}, {{reseller_vat}}",
+                        "Web SRL", "", "BE123"));
+        assertEquals("it", PartnerProgramService.contractTemplateKey("IT", "it"));
+        assertThrows(IllegalArgumentException.class, () -> PartnerProgramService.requireContractLocale("IE", "nl"));
+        assertThrows(IllegalArgumentException.class, () -> PartnerProgramService.interestOf("CUSTOM"));
     }
 
     @Test
@@ -33,7 +46,11 @@ class PartnerProgramServiceTest {
         assertEquals(1000, PartnerProgramService.rateBps("ZONE"));
         assertEquals(700, PartnerProgramService.rateBps("CODE"));
         assertEquals(0, PartnerProgramService.rateBps("DPA"));
+        assertEquals(0, PartnerProgramService.rateBps("REFERRAL"));
+        assertEquals(0, PartnerProgramService.rateBps("RESELLER"));
         assertEquals(2500, PartnerProgramService.oneTimeRateBps("CUSTOM"));
+        assertEquals(0, PartnerProgramService.oneTimeRateBps("REFERRAL"));
+        assertEquals(0, PartnerProgramService.oneTimeRateBps("RESELLER"));
         assertEquals(1500, PartnerProgramService.oneTimeRateBps("ZONE"));
         assertEquals(0, PartnerProgramService.oneTimeRateBps("CODE"));
     }
@@ -102,6 +119,8 @@ class PartnerProgramServiceTest {
         code.remove("end_client_informed");
         code.remove("dpa_annex_3");
         assertTrue(PartnerProgramService.clausesComplete("CODE", code));
+        assertTrue(PartnerProgramService.clausesComplete("REFERRAL", code));
+        assertTrue(PartnerProgramService.clausesComplete("RESELLER", code));
         assertFalse(PartnerProgramService.clausesComplete("ZONE", code));
         assertTrue(PartnerProgramService.clausesComplete("DPA", code));
     }

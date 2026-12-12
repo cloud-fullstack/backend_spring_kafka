@@ -105,7 +105,7 @@ INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, f
     "requires":["whatsapp","gold","platinum"]}')
 ON CONFLICT (code) DO NOTHING;
 
-UPDATE subscription_plans SET features = features || '{"whatsapp_included":true}'::jsonb
+UPDATE subscription_plans SET features = features || '{"whatsapp_included":false}'::jsonb
 WHERE code IN ('gold','platinum');
 
 INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, features) VALUES
@@ -115,13 +115,46 @@ INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, f
   '{"kind":"addon","status":"coming_soon","channel":"whatsapp","text_only":true,"billing":"recurring"}'),
  ('jolly_keyboard', 'Jolly WhatsApp (tastiera Android)', 20.00, 'monthly', 16,
   '{"kind":"addon","status":"coming_soon","channel":"whatsapp","android_ime":true,"no_meta_api":true,"text_only":true,"billing":"recurring","phases":["ime_suggest","accessibility_autopilot"]}'),
- ('ical_integration', 'iCal BnB', 79.00, 'once', 14,
-  '{"kind":"addon","status":"available","billing":"one_off","sectors":["bnb-booking"]}'),
- ('vehicle_api', 'API Rent Car & Van', 99.00, 'once', 15,
+ ('ical_integration', 'iCal BnB', 490.00, 'once', 14,
+  '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["bnb-booking"]}'),
+ ('vehicle_api', 'API Rent Car & Van', 1190.00, 'once', 15,
   '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["vehicle-rental"]}'),
  ('whatsapp_number_setup', 'Setup Numero WhatsApp Business', 49.00, 'monthly', 53,
-  '{"kind":"addon","status":"available","billing":"one_off","hidden":true,"requires":"jolly"}')
+  '{"kind":"addon","status":"coming_soon","billing":"one_off","hidden":true,"requires":"jolly"}')
 ON CONFLICT (code) DO NOTHING;
+
+-- WhatsApp / Jolly / iCal: non DELETE. Catalogo Dashboard: coming_soon (+ is_active se esiste).
+UPDATE subscription_plans
+   SET features = COALESCE(features, '{}'::jsonb) || '{"status":"coming_soon"}'::jsonb
+ WHERE code IN (
+   'whatsapp', 'whatsapp_extra', 'whatsapp_new_number', 'whatsapp_number_setup',
+   'jolly', 'jolly_keyboard', 'ical_integration'
+ );
+UPDATE subscription_plans
+   SET features = (COALESCE(features, '{}'::jsonb) - 'whatsapp_included')
+                  || '{"whatsapp_included":false}'::jsonb
+ WHERE code IN ('gold', 'platinum');
+UPDATE subscription_plans
+   SET price = 1190.00,
+       billing_period = 'once',
+       features = COALESCE(features, '{}'::jsonb)
+                  || '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["vehicle-rental"]}'::jsonb
+ WHERE code = 'vehicle_api';
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'subscription_plans' AND column_name = 'is_active'
+  ) THEN
+    EXECUTE $q$
+      UPDATE subscription_plans SET is_active = false
+       WHERE code IN (
+         'whatsapp', 'whatsapp_extra', 'whatsapp_new_number', 'whatsapp_number_setup',
+         'jolly', 'jolly_keyboard', 'ical_integration'
+       )
+    $q$;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS whatsapp_number_requests (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),

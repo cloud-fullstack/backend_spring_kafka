@@ -121,9 +121,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                  "Partner not found",
                  "Partner program is not open",
                  "Contract template not available",
+                 "Contract not published",
+                 "Contract must be accepted",
+                 "Contract version outdated",
+                 "DPA must be signed",
                  "Signature missing mandatory declarations",
                  "Use password or Google to link this account",
                  "Invalid booking notification email",
+                 "Invalid catalog URL",
+                 "Invalid onboarding profile",
                  "Security verification failed" -> raw;
             default -> "Invalid request";
         };

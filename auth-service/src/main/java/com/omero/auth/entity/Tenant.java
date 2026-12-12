@@ -45,6 +45,13 @@ public class Tenant {
 
     private String country;
 
+    /** Lingua del Contratto diretto (it, en, es, fr, nl, de). */
+    @Column(name = "contract_language")
+    private String contractLanguage;
+
+    @Column(name = "data_region")
+    private String dataRegion = "eu";
+
     @Column(name = "reseller_id")
     private UUID resellerId;
 

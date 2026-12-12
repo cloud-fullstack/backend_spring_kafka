@@ -1,7 +1,6 @@
 package com.omero.auth.service;
 
 import com.omero.auth.dto.RegisterRequest;
-import com.omero.auth.dto.ResellerRegisterRequest;
 import com.omero.auth.dto.SocialUser;
 import com.omero.auth.entity.Reseller;
 import com.omero.auth.entity.Tenant;
@@ -38,6 +37,7 @@ public class RegistrationService {
     private final BusinessVerticalRepository verticalRepository;
     private final PasswordEncoder passwordEncoder;
     private final ChannelEntitlementClient entitlements;
+    private final ContractAcceptanceService acceptance;
     private final int demoDays;
 
     public RegistrationService(
@@ -46,9 +46,10 @@ public class RegistrationService {
             ResellerRepository resellerRepository,
             BusinessVerticalRepository verticalRepository,
             PasswordEncoder passwordEncoder,
-            ChannelEntitlementClient entitlements) {
+            ChannelEntitlementClient entitlements,
+            ContractAcceptanceService acceptance) {
         this(userRepository, tenantRepository, resellerRepository, verticalRepository,
-                passwordEncoder, entitlements, 7);
+                passwordEncoder, entitlements, 7, acceptance);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -59,32 +60,61 @@ public class RegistrationService {
             BusinessVerticalRepository verticalRepository,
             PasswordEncoder passwordEncoder,
             ChannelEntitlementClient entitlements,
-            @Value("${billing.demo-days:7}") int demoDays) {
+            @Value("${billing.demo-days:7}") int demoDays,
+            ContractAcceptanceService acceptance) {
         this.userRepository = userRepository;
         this.tenantRepository = tenantRepository;
         this.resellerRepository = resellerRepository;
         this.verticalRepository = verticalRepository;
         this.passwordEncoder = passwordEncoder;
         this.entitlements = entitlements;
+        this.acceptance = acceptance;
         this.demoDays = Math.max(1, demoDays);
     }
 
     public record Result(User user, String referralCode) {}
 
+    /**
+     * Controlli su contratto e profilo che non richiedono l'OTP: chiamati da
+     * {@code RegistrationOtpService.start} così il cliente scopre un contratto
+     * mancante o non pubblicato prima dell'invio dell'email.
+     */
+    public void preflight(RegisterRequest request) {
+        contractAndProfile(request);
+    }
+
     @Transactional
     public Result registerCustomer(RegisterRequest request) {
-        String email = normalizeEmail(request.getEmail());
-        if (request.getPassword() == null || request.getPassword().length() < 6) {
-            throw new IllegalArgumentException("Password too short");
+        return registerCustomer(request, null);
+    }
+
+    @Transactional
+    public Result registerCustomer(RegisterRequest request, ContractAcceptanceService.Evidence ev) {
+        requirePlainPassword(request);
+        return persistCustomer(request, ev, passwordEncoder.encode(request.getPassword()));
+    }
+
+    /** Solo da {@link RegistrationOtpService}: password e confirmPassword sono già BCrypt. */
+    @Transactional
+    public Result registerCustomerWithHash(RegisterRequest request, ContractAcceptanceService.Evidence ev) {
+        String hash = request.getPassword();
+        if (hash == null || !hash.startsWith("$2") || hash.length() < 60
+                || !hash.equals(request.getConfirmPassword())) {
+            throw new IllegalArgumentException("Invalid request");
         }
-        if (!request.getPassword().equals(request.getConfirmPassword())) {
-            throw new IllegalArgumentException("Passwords do not match");
-        }
+        return persistCustomer(request, ev, hash);
+    }
+
+    private record SignupDraft(
+            String email,
+            String verticalRaw,
+            String vertical,
+            String country,
+            java.util.Map<String, String> profile) {}
+
+    private SignupDraft contractAndProfile(RegisterRequest request) {
         if (!request.isDpaAccepted()) {
             throw new IllegalArgumentException("Terms and conditions must be accepted");
-        }
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException("Email already registered");
         }
         String verticalRaw = Optional.ofNullable(request.getVertical()).orElse("").trim();
         if (verticalRaw.isBlank()) {
@@ -98,6 +128,39 @@ public class RegistrationService {
         if (!country.isBlank() && !COUNTRY.matcher(country).matches()) {
             throw new IllegalArgumentException("Invalid country");
         }
+        java.util.Map<String, String> profile = SectorOnboarding.sanitize(vertical, request.getOnboardingProfile());
+        SectorOnboarding.requireAcceptedContract(profile);
+        acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        if (country.isBlank()) {
+            country = profile.getOrDefault("contractCountry", "");
+        }
+        if (!country.equals(profile.get("contractCountry"))) {
+            throw new IllegalArgumentException("Invalid country");
+        }
+        return new SignupDraft(
+                normalizeEmail(request.getEmail()), verticalRaw, vertical, country, profile);
+    }
+
+    private static void requirePlainPassword(RegisterRequest request) {
+        if (request.getPassword() == null || request.getPassword().length() < 6) {
+            throw new IllegalArgumentException("Password too short");
+        }
+        if (!request.getPassword().equals(request.getConfirmPassword())) {
+            throw new IllegalArgumentException("Passwords do not match");
+        }
+    }
+
+    private Result persistCustomer(
+            RegisterRequest request, ContractAcceptanceService.Evidence ev, String passwordHash) {
+        SignupDraft draft = contractAndProfile(request);
+        if (userRepository.existsByEmailIgnoreCase(draft.email())) {
+            throw new IllegalArgumentException("Email already registered");
+        }
+        String email = draft.email();
+        String verticalRaw = draft.verticalRaw();
+        String vertical = draft.vertical();
+        String country = draft.country();
+        java.util.Map<String, String> profile = draft.profile();
 
         Tenant tenant = newDemoTenant(
                 email,
@@ -110,14 +173,16 @@ public class RegistrationService {
         tenant.setBookingNotificationEmail(
                 resolveBookingNotificationEmail(email, request.getBookingNotificationEmail()));
         tenant.setOnboardingProfile(SectorOnboarding.withPlanIntent(
-                SectorOnboarding.toJson(vertical, request.getOnboardingProfile()),
+                SectorOnboarding.toJson(vertical, profile),
                 request.getPlanIntent()));
+        tenant.setContractLanguage(profile.get("contractLanguage"));
         attributeReseller(tenant, request.getReferralCode());
         tenant = tenantRepository.save(tenant);
+        tenantRepository.flush();
 
         User user = new User();
         user.setEmail(email);
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setPasswordHash(passwordHash);
         user.setFirstName(request.getFirstName());
         user.setLastName(request.getLastName());
         user.setPlanId("demo");
@@ -127,49 +192,16 @@ public class RegistrationService {
         user.setReseller(false);
         user.setTenantAdmin(true);
         user = userRepository.save(user);
+        userRepository.flush();
+        acceptance.record(
+                tenant.getId(),
+                user.getId(),
+                profile.get("contractLanguage"),
+                profile.get("contractCountry"),
+                "registration",
+                ev);
         entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
         return new Result(user, null);
-    }
-
-    @Transactional
-    public Result registerReseller(ResellerRegisterRequest request) {
-        if (!request.isAgreedToTerms()) {
-            throw new IllegalArgumentException("Terms and conditions must be accepted");
-        }
-        if (request.getPassword() == null || !request.getPassword().equals(request.getConfirmPassword())) {
-            throw new IllegalArgumentException("Passwords do not match");
-        }
-        String email = normalizeEmail(request.getEmail());
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new IllegalArgumentException("Email already registered");
-        }
-        String country = Optional.ofNullable(request.getCountry()).orElse("").trim().toUpperCase(Locale.ROOT);
-        if (!country.isBlank() && !COUNTRY.matcher(country).matches()) {
-            throw new IllegalArgumentException("Invalid country");
-        }
-
-        User user = new User();
-        user.setEmail(email);
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
-        user.setPhoneNumber(request.getPhone());
-        user.setPlanId("demo");
-        user.setBusinessName(request.getCompanyName());
-        user.setActive(false);
-        user.setReseller(true);
-        user.setTenantAdmin(false);
-        user = userRepository.save(user);
-
-        Reseller reseller = new Reseller();
-        reseller.setUserId(user.getId());
-        reseller.setCompanyName(Optional.ofNullable(request.getCompanyName()).orElse(""));
-        reseller.setVatNumber(request.getVatNumber());
-        reseller.setCountry(country.isBlank() ? null : country);
-        reseller.setStatus("pending");
-        reseller.setReferralCode(newReferralCode());
-        resellerRepository.save(reseller);
-        return new Result(user, reseller.getReferralCode());
     }
 
     /**
@@ -210,15 +242,27 @@ public class RegistrationService {
             String verticalRaw,
             String companyName,
             String bookingNotificationEmail) {
-        completeProfile(userId, verticalRaw, companyName, bookingNotificationEmail, null);
+        completeProfile(userId, verticalRaw, companyName, bookingNotificationEmail, null, null);
     }
 
+    @Transactional
     public void completeProfile(
             java.util.UUID userId,
             String verticalRaw,
             String companyName,
             String bookingNotificationEmail,
             java.util.Map<String, String> onboardingProfile) {
+        completeProfile(userId, verticalRaw, companyName, bookingNotificationEmail, onboardingProfile, null);
+    }
+
+    @Transactional
+    public void completeProfile(
+            java.util.UUID userId,
+            String verticalRaw,
+            String companyName,
+            String bookingNotificationEmail,
+            java.util.Map<String, String> onboardingProfile,
+            ContractAcceptanceService.Evidence ev) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new SecurityException("Invalid credentials"));
         if (user.getTenantId() == null) {
@@ -234,6 +278,12 @@ public class RegistrationService {
         }
         Tenant tenant = tenantRepository.findById(user.getTenantId())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid request"));
+        if (tenant.getVertical() != null && !tenant.getVertical().isBlank()) {
+            throw new IllegalArgumentException("Invalid request");
+        }
+        java.util.Map<String, String> profile = SectorOnboarding.sanitize(vertical, onboardingProfile);
+        SectorOnboarding.requireAcceptedContract(profile);
+        acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
         tenant.setVertical(vertical);
         tenant.setBusinessType(TenantVerticals.normalizeBusinessType(raw));
         if (companyName != null && !companyName.isBlank()) {
@@ -246,8 +296,17 @@ public class RegistrationService {
         String loginEmail = normalizeEmail(user.getEmail());
         tenant.setBookingNotificationEmail(
                 resolveBookingNotificationEmail(loginEmail, bookingNotificationEmail));
-        tenant.setOnboardingProfile(SectorOnboarding.toJson(vertical, onboardingProfile));
+        tenant.setOnboardingProfile(SectorOnboarding.toJson(vertical, profile));
+        tenant.setCountry(profile.get("contractCountry"));
+        tenant.setContractLanguage(profile.get("contractLanguage"));
         tenantRepository.save(tenant);
+        acceptance.record(
+                tenant.getId(),
+                user.getId(),
+                profile.get("contractLanguage"),
+                profile.get("contractCountry"),
+                "social_signup",
+                ev);
         entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
     }
 
@@ -290,6 +349,7 @@ public class RegistrationService {
         tenant.setVertical(vertical);
         tenant.setBusinessType(businessType);
         tenant.setCountry(country);
+        tenant.setDataRegion("eu");
         tenant.setLastSeenAt(OffsetDateTime.now());
         startDemoClock(tenant);
         return tenant;

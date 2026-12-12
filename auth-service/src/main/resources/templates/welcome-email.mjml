@@ -5,9 +5,8 @@
 -->
 <mjml>
   <mj-head>
-    <mj-font name="Inter" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
     <mj-attributes>
-      <mj-all font-family="Inter, Arial, sans-serif" />
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
     </mj-attributes>
   </mj-head>
   <mj-body background-color="#f0f4f8">

@@ -128,6 +128,9 @@ VALUES
   ('gold',     'Gold',     99.00, 'monthly', 0, 3, '{"status":"coming_soon","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,"chat_conversations":1000,"voip":true,"voice_minutes":1000,"concurrent_calls":1,"phone_numbers":1,"extra_minute_cents":12}'),
   ('platinum', 'Platinum', 219.00,'monthly', 0, 4, '{"status":"coming_soon","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,"chat_conversations":1000,"voip":true,"voice_minutes":2500,"concurrent_calls":3,"phone_numbers":3,"extra_minute_cents":10}')
 ON CONFLICT (code) DO NOTHING;
+-- Listino visibile (SectorPricingStep): 29 / 69 / 149 / 349 (Studio & Documenti 29 / 45 / 99 / 219).
+-- Queste UPDATE tengono il catalogo Stripe attuale 29 / 45 / 99 / 219. Non cambiare price
+-- né stripe_price_id finché non esistono i Price Stripe nuovi.
 UPDATE subscription_plans SET price = 29.00, features = COALESCE(features, '{}'::jsonb) || '{
   "status":"available","text_chat":true,"voice_replies":false,"analytics":false,"catalog":false,
   "chat_conversations":300,"voip":false,"voice_minutes":0,"concurrent_calls":0,"phone_numbers":0,"extra_minute_cents":null
@@ -279,7 +282,7 @@ INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, f
     "requires":["whatsapp","gold","platinum"]}')
 ON CONFLICT (code) DO NOTHING;
 
-UPDATE subscription_plans SET features = features || '{"whatsapp_included":true}'::jsonb
+UPDATE subscription_plans SET features = features || '{"whatsapp_included":false}'::jsonb
 WHERE code IN ('gold','platinum');
 
 INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, features) VALUES
@@ -289,12 +292,14 @@ INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, f
   '{"kind":"addon","status":"coming_soon","channel":"whatsapp","text_only":true,"billing":"recurring"}'),
  ('jolly_keyboard', 'Jolly WhatsApp (tastiera Android)', 20.00, 'monthly', 16,
   '{"kind":"addon","status":"coming_soon","channel":"whatsapp","android_ime":true,"no_meta_api":true,"text_only":true,"billing":"recurring","phases":["ime_suggest","accessibility_autopilot"]}'),
- ('ical_integration', 'iCal BnB', 79.00, 'once', 14,
-  '{"kind":"addon","status":"available","billing":"one_off","sectors":["bnb-booking"]}'),
- ('vehicle_api', 'API Rent Car & Van', 99.00, 'once', 15,
+ ('ical_integration', 'iCal BnB', 490.00, 'once', 14,
+  '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["bnb-booking"]}'),
+ ('vehicle_api', 'API Rent Car & Van', 1190.00, 'once', 15,
   '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["vehicle-rental"]}'),
  ('whatsapp_number_setup', 'Setup Numero WhatsApp Business', 49.00, 'monthly', 53,
-  '{"kind":"addon","status":"available","billing":"one_off","hidden":true,"requires":"jolly"}'),
+  '{"kind":"addon","status":"coming_soon","billing":"one_off","hidden":true,"requires":"jolly"}'),
+ ('booking_airbnb', 'Integrazione sistema di prenotazione', 490.00, 'once', 59,
+  '{"kind":"addon","status":"available","billing":"one_off","sectors":["bnb-booking"]}'),
  ('calendar_agency', 'Calendario agenzia immobiliare', 690.00, 'once', 60,
   '{"kind":"addon","status":"available","billing":"one_off","sectors":["real-estate"],"one_time_commission":{"CUSTOM":25,"ZONE":15,"CODE":0}}'),
  ('calendar_rent', 'Calendario proprietario rent/car', 1190.00, 'once', 61,
@@ -308,8 +313,41 @@ ON CONFLICT (code) DO NOTHING;
 UPDATE subscription_plans
    SET price = 490.00,
        name = 'iCal / Booking.com / Airbnb',
-       features = COALESCE(features, '{}'::jsonb) || '{"kind":"addon","status":"available","billing":"one_off","sectors":["bnb-booking"],"one_time_commission":{"CUSTOM":25,"ZONE":15,"CODE":0}}'::jsonb
+       features = COALESCE(features, '{}'::jsonb) || '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["bnb-booking"],"one_time_commission":{"CUSTOM":25,"ZONE":15,"CODE":0}}'::jsonb
  WHERE code = 'ical_integration';
+
+-- WhatsApp / Jolly / iCal: non DELETE (FK users.plan_id, plan_provider_prices). Nascondi dal listino.
+UPDATE subscription_plans
+   SET features = COALESCE(features, '{}'::jsonb) || '{"status":"coming_soon"}'::jsonb
+ WHERE code IN (
+   'whatsapp', 'whatsapp_extra', 'whatsapp_new_number', 'whatsapp_number_setup',
+   'jolly', 'jolly_keyboard', 'ical_integration'
+ );
+UPDATE subscription_plans
+   SET features = (COALESCE(features, '{}'::jsonb) - 'whatsapp_included')
+                  || '{"whatsapp_included":false}'::jsonb
+ WHERE code IN ('gold', 'platinum');
+UPDATE subscription_plans
+   SET price = 1190.00,
+       billing_period = 'once',
+       features = COALESCE(features, '{}'::jsonb)
+                  || '{"kind":"addon","status":"coming_soon","billing":"one_off","sectors":["vehicle-rental"]}'::jsonb
+ WHERE code = 'vehicle_api';
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'subscription_plans' AND column_name = 'is_active'
+  ) THEN
+    EXECUTE $q$
+      UPDATE subscription_plans SET is_active = false
+       WHERE code IN (
+         'whatsapp', 'whatsapp_extra', 'whatsapp_new_number', 'whatsapp_number_setup',
+         'jolly', 'jolly_keyboard', 'ical_integration'
+       )
+    $q$;
+  END IF;
+END $$;
 
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS stripe_subscription_updated_at TIMESTAMPTZ;
 ALTER TABLE billing_commissions ADD COLUMN IF NOT EXISTS stripe_invoice_id VARCHAR(255);
