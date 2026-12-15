@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -41,14 +40,29 @@ class TrialUpsellSchedulerTest {
                 .thenReturn(List.of(t));
         when(addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(id, "ical_integration", "active"))
                 .thenReturn(false);
-        when(addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(id, "ical_upsell_sent", "active"))
-                .thenReturn(false);
-        when(addons.findById(any())).thenReturn(Optional.empty());
+        when(addons.insertIgnore(id, "ical_upsell_sent")).thenReturn(1);
 
         new TrialUpsellScheduler(outbox, tenants, addons).checkTrialWeekUpsell();
 
         verify(outbox).enqueueTrialWeek(eq(id), eq("bnb"), eq("Casa"), any());
-        verify(addons).save(any());
+    }
+
+    @Test
+    void skipsIfUpsellAlreadyClaimed() {
+        UUID id = UUID.randomUUID();
+        Tenant t = new Tenant();
+        t.setId(id);
+        t.setTrialStartedAt(OffsetDateTime.now(ZoneOffset.UTC).minusDays(7).minusMinutes(10));
+        when(tenants.findByStatusInAndTrialStartedAtGreaterThanEqualAndTrialStartedAtLessThan(
+                eq(List.of("demo", "registered")), any(), any()))
+                .thenReturn(List.of(t));
+        when(addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(id, "ical_integration", "active"))
+                .thenReturn(false);
+        when(addons.insertIgnore(id, "ical_upsell_sent")).thenReturn(0);
+
+        new TrialUpsellScheduler(outbox, tenants, addons).checkTrialWeekUpsell();
+
+        verify(outbox, never()).enqueueTrialWeek(any(), any(), any(), any());
     }
 
     @Test
@@ -56,6 +70,7 @@ class TrialUpsellSchedulerTest {
         UUID id = UUID.randomUUID();
         Tenant t = new Tenant();
         t.setId(id);
+        t.setTrialStartedAt(OffsetDateTime.now(ZoneOffset.UTC).minusDays(7).minusMinutes(10));
         when(tenants.findByStatusInAndTrialStartedAtGreaterThanEqualAndTrialStartedAtLessThan(
                 eq(List.of("demo", "registered")), any(), any()))
                 .thenReturn(List.of(t));

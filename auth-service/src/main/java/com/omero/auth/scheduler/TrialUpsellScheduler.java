@@ -1,7 +1,6 @@
 package com.omero.auth.scheduler;
 
 import com.omero.auth.entity.Tenant;
-import com.omero.auth.entity.TenantAddon;
 import com.omero.auth.outbox.TenantOutbox;
 import com.omero.auth.repository.TenantAddonRepository;
 import com.omero.auth.repository.TenantRepository;
@@ -56,7 +55,7 @@ public class TrialUpsellScheduler {
             if (addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(t.getId(), ICAL, "active")) {
                 continue;
             }
-            if (addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(t.getId(), UPSELL_SENT, "active")) {
+            if (addons.insertIgnore(t.getId(), UPSELL_SENT) == 0) {
                 continue;
             }
             outbox.enqueueTrialWeek(
@@ -64,7 +63,6 @@ public class TrialUpsellScheduler {
                     t.getBusinessType() != null ? t.getBusinessType() : t.getVertical(),
                     t.getName(),
                     t.getTrialStartedAt().toInstant());
-            markAddon(t.getId(), UPSELL_SENT);
             log.info("upsell trigger outbox: tenant={} sector={}", t.getId(), t.getVertical());
         }
     }
@@ -73,20 +71,5 @@ public class TrialUpsellScheduler {
     public void activateIcalIntegration(UUID tenantId) {
         outbox.enqueueFeature(tenantId, ICAL, true);
         log.info("ical_integration outbox: tenant={}", tenantId);
-    }
-
-    private void markAddon(UUID tenantId, String code) {
-        TenantAddon.Key key = new TenantAddon.Key();
-        key.setTenantId(tenantId);
-        key.setAddonCode(code);
-        if (addons.findById(key).isPresent()) {
-            return;
-        }
-        TenantAddon row = new TenantAddon();
-        row.setTenantId(tenantId);
-        row.setAddonCode(code);
-        row.setStatus("active");
-        row.setSource("scheduler");
-        addons.save(row);
     }
 }
