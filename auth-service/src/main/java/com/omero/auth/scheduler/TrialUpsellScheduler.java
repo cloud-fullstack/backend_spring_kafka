@@ -47,10 +47,10 @@ public class TrialUpsellScheduler {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime sevenDaysAgo = now.minusDays(7);
         OffsetDateTime eightDaysAgo = now.minusDays(8);
-        List<Tenant> candidates = tenants.findByStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+        List<Tenant> candidates = tenants.findByStatusInAndTrialStartedAtGreaterThanEqualAndTrialStartedAtLessThan(
                 List.of("demo", "registered"), eightDaysAgo, sevenDaysAgo);
         for (Tenant t : candidates) {
-            if (t.getId() == null) {
+            if (t.getId() == null || t.getTrialStartedAt() == null) {
                 continue;
             }
             if (addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(t.getId(), ICAL, "active")) {
@@ -63,7 +63,7 @@ public class TrialUpsellScheduler {
                     t.getId(),
                     t.getBusinessType() != null ? t.getBusinessType() : t.getVertical(),
                     t.getName(),
-                    t.getCreatedAt() == null ? now.toInstant() : t.getCreatedAt().toInstant());
+                    t.getTrialStartedAt().toInstant());
             markAddon(t.getId(), UPSELL_SENT);
             log.info("upsell trigger outbox: tenant={} sector={}", t.getId(), t.getVertical());
         }

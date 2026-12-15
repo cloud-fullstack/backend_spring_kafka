@@ -103,7 +103,7 @@ class RegistrationServiceTest {
     }
 
     @Test
-    void integrationSignupStillStartsTrialClock() {
+    void integrationSignupDoesNotStartTrial() {
         when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
         when(verticalRepository.existsByCodeAndActiveTrue("hospitality")).thenReturn(true);
         RegisterRequest req = base();
@@ -119,8 +119,43 @@ class RegistrationServiceTest {
         service.registerCustomer(req);
         ArgumentCaptor<Tenant> cap = ArgumentCaptor.forClass(Tenant.class);
         verify(tenantRepository).save(cap.capture());
+        assertNull(cap.getValue().getTrialStartedAt());
+        verify(entitlements, never()).startTrialConfig(any(), any());
+    }
+
+    @Test
+    void publishingCatalogTrialStartsOnlyAfterSuccessfulProbe() {
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(verticalRepository.existsByCodeAndActiveTrue("publishing")).thenReturn(true);
+        RegisterRequest req = base();
+        req.setVertical("publishing");
+        req.setOnboardingProfile(java.util.Map.of(
+                "contractCountry", "IT",
+                "contractLanguage", "it",
+                "contractAccepted", "yes",
+                "contractVersion", "1.4",
+                "activationMode", "catalog",
+                "purchaseMode", "link",
+                "catalogTitles", "t1"));
+        service.registerCustomer(req);
+        ArgumentCaptor<Tenant> cap = ArgumentCaptor.forClass(Tenant.class);
+        verify(tenantRepository).save(cap.capture());
+        assertNull(cap.getValue().getTrialStartedAt());
+        verify(entitlements, never()).startTrialConfig(any(), any());
+
+        req.setOnboardingProfile(java.util.Map.of(
+                "contractCountry", "IT",
+                "contractLanguage", "it",
+                "contractAccepted", "yes",
+                "contractVersion", "1.4",
+                "activationMode", "catalog",
+                "purchaseMode", "link",
+                "catalogTitles", "t1",
+                "scrapeVerdict", "riuscito"));
+        service.registerCustomer(req);
+        verify(tenantRepository, times(2)).save(cap.capture());
         assertNotNull(cap.getValue().getTrialStartedAt());
-        assertEquals(7, cap.getValue().getTrialDays());
+        verify(entitlements).startTrialConfig(any(), eq("publishing"));
     }
 
     @Test

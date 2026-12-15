@@ -75,7 +75,10 @@ public class StripeCheckoutService {
         if ("jolly".equalsIgnoreCase(plan.getCode())) {
             return jollyCheckoutUrl(userId, null);
         }
-        if (!plan.catalogAvailable()) {
+        if (plan.isAddon() && !plan.catalogAvailable()) {
+            throw new PlanNotAvailableException();
+        }
+        if (!plan.isAddon() && (plan.getStripePriceId() == null || plan.getStripePriceId().isBlank())) {
             throw new PlanNotAvailableException();
         }
         if (plan.isOneOff()) {

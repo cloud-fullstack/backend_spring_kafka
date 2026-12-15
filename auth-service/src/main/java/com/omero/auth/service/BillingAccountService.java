@@ -37,6 +37,7 @@ public class BillingAccountService {
     private final SubscriptionPlanRepository plans;
     private final StripeSubscriptionRepository stripeSubscriptions;
     private final TenantAddonRepository tenantAddons;
+    private final ChannelEntitlementClient entitlements;
     private final String lemonPortalUrl;
     private final int demoDays;
 
@@ -47,6 +48,7 @@ public class BillingAccountService {
             SubscriptionPlanRepository plans,
             StripeSubscriptionRepository stripeSubscriptions,
             TenantAddonRepository tenantAddons,
+            ChannelEntitlementClient entitlements,
             @Value("${lemonsqueezy.customer-portal-url:}") String lemonPortalUrl,
             @Value("${billing.demo-days:7}") int demoDays) {
         this.accounts = accounts;
@@ -55,6 +57,7 @@ public class BillingAccountService {
         this.plans = plans;
         this.stripeSubscriptions = stripeSubscriptions;
         this.tenantAddons = tenantAddons;
+        this.entitlements = entitlements;
         this.lemonPortalUrl = lemonPortalUrl == null ? "" : lemonPortalUrl.trim();
         this.demoDays = Math.max(1, demoDays);
     }
@@ -186,21 +189,51 @@ public class BillingAccountService {
 
     public Map<String, Object> usage(UUID userId) {
         User user = requireUser(userId);
+        Tenant tenant = user.getTenantId() == null ? null : tenants.findById(user.getTenantId()).orElse(null);
+        String sector = tenant == null ? null : firstNonBlank(tenant.getVertical(), tenant.getBusinessType());
         SubscriptionPlan plan = plans.findByCodeIgnoreCase(user.getPlanId()).orElse(null);
         int included = DEMO_DAILY_CONV;
-        if (plan != null && plan.getFeatures() != null && plan.getFeatures().get("chat_conversations") instanceof Number n) {
-            included = n.intValue();
+        if (plan != null) {
+            var tier = com.omero.auth.plan.PublicPlanCatalog.tier(plan.getCode(), sector);
+            if (tier != null) {
+                included = tier.messagesMonth() == null ? -1 : tier.messagesMonth();
+            } else if (plan.getFeatures() != null && plan.getFeatures().get("messages_month") instanceof Number n) {
+                included = n.intValue();
+            } else if (plan.getFeatures() != null && plan.getFeatures().get("chat_conversations") instanceof Number n) {
+                included = n.intValue();
+            }
         }
+        int used = entitlements.conversationUsed(user.getTenantId(), user.getPlanId(), sector);
         OffsetDateTime resets = OffsetDateTime.now(ZoneOffset.UTC).plusMonths(1).withDayOfMonth(1)
                 .withHour(0).withMinute(0).withSecond(0).withNano(0);
+        OffsetDateTime forecast = null;
+        if (included > 0 && used > 0 && used < included && tenant != null && tenant.getCreatedAt() != null) {
+            long days = Math.max(1, java.time.Duration.between(tenant.getCreatedAt(), OffsetDateTime.now(ZoneOffset.UTC)).toDays());
+            double perDay = used / (double) days;
+            if (perDay > 0) {
+                long remainDays = (long) Math.ceil((included - used) / perDay);
+                forecast = OffsetDateTime.now(ZoneOffset.UTC).plusDays(remainDays);
+            }
+        }
         Map<String, Object> conversations = new LinkedHashMap<>();
-        conversations.put("used", 0);
+        conversations.put("used", used);
         conversations.put("included", included);
         conversations.put("resetsAt", resets);
-        conversations.put("forecastExhaustAt", null);
+        conversations.put("forecastExhaustAt", forecast);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("conversations", conversations);
+        m.put("messages", conversations);
         return m;
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) {
+            return a;
+        }
+        if (b != null && !b.isBlank()) {
+            return b;
+        }
+        return null;
     }
 
     @Transactional

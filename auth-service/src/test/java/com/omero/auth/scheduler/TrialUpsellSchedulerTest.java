@@ -35,8 +35,8 @@ class TrialUpsellSchedulerTest {
         t.setId(id);
         t.setName("Casa");
         t.setBusinessType("bnb");
-        t.setCreatedAt(OffsetDateTime.now(ZoneOffset.UTC).minusDays(7).minusMinutes(10));
-        when(tenants.findByStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+        t.setTrialStartedAt(OffsetDateTime.now(ZoneOffset.UTC).minusDays(7).minusMinutes(10));
+        when(tenants.findByStatusInAndTrialStartedAtGreaterThanEqualAndTrialStartedAtLessThan(
                 eq(List.of("demo", "registered")), any(), any()))
                 .thenReturn(List.of(t));
         when(addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(id, "ical_integration", "active"))
@@ -56,7 +56,7 @@ class TrialUpsellSchedulerTest {
         UUID id = UUID.randomUUID();
         Tenant t = new Tenant();
         t.setId(id);
-        when(tenants.findByStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+        when(tenants.findByStatusInAndTrialStartedAtGreaterThanEqualAndTrialStartedAtLessThan(
                 eq(List.of("demo", "registered")), any(), any()))
                 .thenReturn(List.of(t));
         when(addons.existsByTenantIdAndAddonCodeAndStatusIgnoreCase(id, "ical_integration", "active"))

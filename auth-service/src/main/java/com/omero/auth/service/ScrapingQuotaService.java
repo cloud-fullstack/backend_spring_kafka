@@ -5,7 +5,7 @@ import org.springframework.stereotype.Service;
 import java.util.Locale;
 import java.util.Map;
 
-/** Limite catalogo e-commerce per piano. Bronze 200 prodotti; Silver senza tetto. */
+/** Demo: 200 prodotti. Piani a pagamento: nessun tetto catalogo (il piano è msg/voce). */
 @Service
 public class ScrapingQuotaService {
 
@@ -13,7 +13,7 @@ public class ScrapingQuotaService {
 
     public int productLimit(String planCode) {
         String code = planCode == null ? "demo" : planCode.trim().toLowerCase(Locale.ROOT);
-        if ("silver".equals(code) || "gold".equals(code) || "platinum".equals(code)) {
+        if ("bronze".equals(code) || "silver".equals(code) || "gold".equals(code) || "platinum".equals(code)) {
             return Integer.MAX_VALUE;
         }
         return BRONZE_PRODUCT_LIMIT;

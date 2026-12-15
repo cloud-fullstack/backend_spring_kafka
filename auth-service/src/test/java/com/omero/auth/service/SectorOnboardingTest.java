@@ -41,7 +41,7 @@ class SectorOnboardingTest {
         assertTrue(json.contains("https://"));
         String prefixed = SectorOnboarding.toJson("publishing", Map.of(
                 "catalogTitles", "lt100",
-                "shopIntegration", "info",
+                "shopIntegration", "none",
                 "catalogUrl", "catalogo.editore.example"));
         assertTrue(prefixed.contains("https://catalogo.editore.example"));
         org.junit.jupiter.api.Assertions.assertThrows(

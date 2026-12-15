@@ -62,5 +62,7 @@ class TenantVerticalsTest {
         assertEquals("vehicle", TenantVerticals.normalizeBusinessType("vehicle_rental"));
         assertEquals("real_estate", TenantVerticals.normalizeVertical("real-estate"));
         assertEquals("real_estate", TenantVerticals.normalizeBusinessType("immobiliare"));
+        assertEquals("publishing", TenantVerticals.normalizeVertical("casa-editrice"));
+        assertEquals("publishing", TenantVerticals.normalizeBusinessType("publishing"));
     }
 }

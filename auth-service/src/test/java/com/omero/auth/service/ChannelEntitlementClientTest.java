@@ -115,6 +115,7 @@ class ChannelEntitlementClientTest {
                 http, plans, addons, users, tenants, outbox, "", "", "http://llm", "dev", "tok");
         Tenant t = new Tenant();
         t.setCreatedAt(OffsetDateTime.parse("2026-12-01T10:15:30+01:00"));
+        t.setTrialStartedAt(OffsetDateTime.parse("2026-12-01T10:15:30+01:00"));
         t.setTrialDays(7);
         when(tenants.findById(tenantId)).thenReturn(Optional.of(t));
         when(users.findFirstByTenantIdAndTenantAdminTrue(tenantId)).thenReturn(Optional.empty());

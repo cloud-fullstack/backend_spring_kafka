@@ -1,6 +1,7 @@
 package com.omero.auth.controller;
 
 import com.omero.auth.entity.SubscriptionPlan;
+import com.omero.auth.plan.PublicPlanCatalog;
 import com.omero.auth.repository.SubscriptionPlanRepository;
 import com.omero.auth.service.BillingAccountService;
 import com.omero.auth.service.JollyCheckoutService;
@@ -76,7 +77,7 @@ public class BillingController {
     }
 
     @GetMapping("/plans")
-    public Map<String, Object> plans() {
+    public Map<String, Object> plans(@RequestParam(required = false) String sector) {
         List<Map<String, Object>> paid = new java.util.ArrayList<>();
         List<Map<String, Object>> addons = new java.util.ArrayList<>();
         for (SubscriptionPlan p : planRepository.findAllByOrderBySortOrderAsc()) {
@@ -84,7 +85,7 @@ public class BillingController {
                     || HIDDEN_CATALOG_CODES.contains(p.getCode().toLowerCase())) {
                 continue;
             }
-            Map<String, Object> row = toPublic(p);
+            Map<String, Object> row = toPublic(p, sector);
             if (isAddon(p)) {
                 addons.add(row);
             } else {
@@ -208,12 +209,17 @@ public class BillingController {
         return ResponseEntity.ok(Map.of("url", url));
     }
 
-    private Map<String, Object> toPublic(SubscriptionPlan p) {
+    private Map<String, Object> toPublic(SubscriptionPlan p, String sector) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("code", p.getCode());
         m.put("name", p.getName());
         m.put("price", p.getPrice());
-        m.put("features", p.getFeatures() == null ? Map.of() : p.getFeatures());
+        boolean stripeReady = p.getStripePriceId() != null && !p.getStripePriceId().isBlank();
+        m.put("checkoutReady", stripeReady);
+        m.put("features", p.getFeatures() == null ? Map.of() : new LinkedHashMap<>(p.getFeatures()));
+        if (!isAddon(p)) {
+            PublicPlanCatalog.overlay(m, sector);
+        }
         return m;
     }
 

@@ -15,8 +15,8 @@ import java.util.Set;
 
 /**
  * Pre-contract list (Demo / Pro / one-off integrations) and sector fields at signup.
- * Amounts must match SectorPricingStep (SPA). Stripe {@code stripe_price_id} is the charge;
- * do not assume {@code subscription_plans.price} matches the public matrix.
+ * Public monthly prices: PublicPlanCatalog (29/69/149/349, messages+voice). Size bands
+ * are one-off only. Stripe {@code stripe_price_id} is the charge until new Prices exist.
  */
 public final class SectorOnboarding {
 
@@ -53,6 +53,8 @@ public final class SectorOnboarding {
     private static final Set<String> PURCHASE_MODES = Set.of("link", "in_chat");
     private static final Set<String> INTEGRATION_TARGETS =
             Set.of("calendar", "crm", "products_db", "onprem_db", "erp", "proprietary_api");
+    private static final Set<String> SHOP_INTEGRATIONS =
+            Set.of("shopify", "woocommerce", "magento", "other", "none");
     private static final Set<String> SIZE_BANDS = Set.of(
             "t1", "t2", "t3", "t4", "lt100", "100_1000", "1000_10000", "gt10000");
     private static final Set<String> SIZE_FIELDS = Set.of(
@@ -63,7 +65,9 @@ public final class SectorOnboarding {
             "vehicle_rental", withModes("fleetSize", "vehicleTypes", "pickupSites", "licenseCheck", "insuranceCheck"),
             "real_estate", withModes("listingsCount", "agentCount", "listingType", "operatingAreas", "portals"),
             "ecommerce", withModes("platform", "productRange", "carriers", "catalogUrl"),
-            "publishing", withModes("catalogTitles", "shopIntegration", "catalogUrl"),
+            "publishing", withModes("catalogTitles", "shopIntegration", "catalogUrl",
+                    "scrapeVerdict", "scrapeJobId", "requestVariant",
+                    "scrapeBooksFound", "scrapeBooksDeclared", "scrapeReason"),
             "medical", withModes("professionalCount", "specialization", "managementSoftware", "treatsHealthData"),
             "legal", withModes("professionType", "professionalCount", "defaultSlotMinutes"),
             "accounting", withModes("professionType", "professionalCount", "defaultSlotMinutes"),
@@ -164,6 +168,21 @@ public final class SectorOnboarding {
         }
     }
 
+    /**
+     * Prova 7 giorni: attivazione standard subito; catalogo editoria solo con sonda
+     * {@code riuscito}; integrazione mai (solo richiesta di contatto).
+     */
+    public static boolean shouldOpenTrial(String vertical, Map<String, String> profile) {
+        String mode = profile == null ? "" : profile.getOrDefault("activationMode", "");
+        if ("integration".equals(mode)) {
+            return false;
+        }
+        if ("catalog".equals(mode) && "publishing".equals(vertical == null ? "" : vertical)) {
+            return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
+        }
+        return true;
+    }
+
     public static Map<String, String> sanitize(String vertical, Map<String, String> raw) {
         Map<String, String> out = new LinkedHashMap<>();
         if (raw == null || raw.isEmpty()) {
@@ -200,11 +219,31 @@ public final class SectorOnboarding {
             if ("integrationTarget".equals(e.getKey()) && !INTEGRATION_TARGETS.contains(v)) {
                 throw new IllegalArgumentException("Invalid integration target");
             }
+            if ("shopIntegration".equals(e.getKey()) && !SHOP_INTEGRATIONS.contains(v.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Invalid shop integration");
+            }
             if (SIZE_FIELDS.contains(e.getKey()) && !SIZE_BANDS.contains(v.toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Invalid size band");
             }
             if ("catalogUrl".equals(e.getKey())) {
                 v = normalizeCatalogUrl(v);
+            }
+            if ("scrapeVerdict".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+                if (!Set.of("riuscito", "parziale", "fallito").contains(v)) {
+                    continue;
+                }
+            }
+            if ("scrapeBooksFound".equals(e.getKey()) || "scrapeBooksDeclared".equals(e.getKey())) {
+                if (!v.matches("\\d{1,7}")) {
+                    continue;
+                }
+            }
+            if ("scrapeReason".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+                if (!Set.of("robots_blocked", "js_catalog", "no_books", "timeout", "unreachable").contains(v)) {
+                    continue;
+                }
             }
             if (v.length() > MAX_VALUE) {
                 v = v.substring(0, MAX_VALUE);

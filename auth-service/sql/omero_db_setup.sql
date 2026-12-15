@@ -47,6 +47,7 @@ INSERT INTO business_verticals (code, name, sensitive_data) VALUES
     ('restaurant',     'Ristorazione',                        false),
     ('ecommerce',      'E-commerce',                          false),
     ('real_estate',    'Agenzia immobiliare',                 false),
+    ('publishing',     'Casa editrice',                       false),
     ('other',          'Altro',                               false)
 ON CONFLICT (code) DO NOTHING;
 
@@ -128,7 +129,7 @@ VALUES
   ('gold',     'Gold',     99.00, 'monthly', 0, 3, '{"status":"coming_soon","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,"chat_conversations":1000,"voip":true,"voice_minutes":1000,"concurrent_calls":1,"phone_numbers":1,"extra_minute_cents":12}'),
   ('platinum', 'Platinum', 219.00,'monthly', 0, 4, '{"status":"coming_soon","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,"chat_conversations":1000,"voip":true,"voice_minutes":2500,"concurrent_calls":3,"phone_numbers":3,"extra_minute_cents":10}')
 ON CONFLICT (code) DO NOTHING;
--- Listino visibile (SectorPricingStep): 29 / 69 / 149 / 349 (Studio & Documenti 29 / 45 / 99 / 219).
+-- Listino pubblico GET /api/billing/plans: PublicPlanCatalog 29 / 69 / 149 / 349 (msg+voce).
 -- Queste UPDATE tengono il catalogo Stripe attuale 29 / 45 / 99 / 219. Non cambiare price
 -- né stripe_price_id finché non esistono i Price Stripe nuovi.
 UPDATE subscription_plans SET price = 29.00, features = COALESCE(features, '{}'::jsonb) || '{

@@ -15,6 +15,9 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
     List<Tenant> findByStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
             List<String> statuses, OffsetDateTime fromInclusive, OffsetDateTime toExclusive);
 
+    List<Tenant> findByStatusInAndTrialStartedAtGreaterThanEqualAndTrialStartedAtLessThan(
+            List<String> statuses, OffsetDateTime fromInclusive, OffsetDateTime toExclusive);
+
     @Query("""
             select t from Tenant t
              where t.status in :statuses

@@ -52,6 +52,7 @@ public class ChannelEntitlementClient {
     private final TenantOutbox outbox;
     private final Set<UUID> channelsUnreachableLogged = ConcurrentHashMap.newKeySet();
     private final Set<UUID> widgetSyncLogged = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> usageFailedLogged = ConcurrentHashMap.newKeySet();
 
     public ChannelEntitlementClient(
             RestTemplate http,
@@ -341,12 +342,12 @@ public class ChannelEntitlementClient {
             users.findFirstByTenantIdAndTenantAdminTrue(tenantId)
                     .ifPresent(u -> body.put("userId", u.getId().toString()));
             Tenant t = tenants.findById(tenantId).orElse(null);
-            if (t != null && !active && t.getCreatedAt() != null) {
+            if (t != null && !active && t.getTrialStartedAt() != null) {
                 int days = t.getTrialDays() != null && t.getTrialDays() > 0
                         ? t.getTrialDays() : SectorOnboarding.DEMO_TRIAL_DAYS;
                 // Instant ISO-8601 with Z — Postgres $5::text::timestamptz rejects millis
                 // and reads naive LocalDateTime in session TZ (UTC on the node).
-                body.put("trialEndsAt", t.getCreatedAt().plusDays(days).toInstant().toString());
+                body.put("trialEndsAt", t.getTrialStartedAt().plusDays(days).toInstant().toString());
             }
             http.postForEntity(
                     llmUrl.replaceAll("/$", "") + "/internal/billing/entitlements",
@@ -366,6 +367,15 @@ public class ChannelEntitlementClient {
         log.warn("widget entitlement sync failed tenant={}: {}", tenantId, msg);
     }
 
+    private void logUsageFailure(UUID tenantId, Exception e) {
+        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        if (tenantId != null && !usageFailedLogged.add(tenantId)) {
+            log.debug("llm usage failed tenant={}: {}", tenantId, msg);
+            return;
+        }
+        log.warn("llm usage failed tenant={}: {}", tenantId, msg);
+    }
+
     private void logChannelsFailure(UUID tenantId, Exception e) {
         String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         boolean skipRepeat = e instanceof ResourceAccessException
@@ -375,6 +385,35 @@ public class ChannelEntitlementClient {
             return;
         }
         log.warn("channels entitlement sync failed tenant={}: {}", tenantId, msg);
+    }
+
+    /** Conversazioni già conteggiate in Redis (backend_llm). 0 se LLM irraggiungibile. */
+    public int conversationUsed(UUID tenantId, String planCode, String sector) {
+        if (tenantId == null || llmUrl.isBlank() || !Set.of("dev", "prod").contains(billingEnv)) {
+            return 0;
+        }
+        try {
+            HttpHeaders h = new HttpHeaders();
+            h.setContentType(MediaType.APPLICATION_JSON);
+            h.set("X-Internal-Token", llmToken);
+            Map<String, Object> body = new java.util.HashMap<>();
+            body.put("tenantId", tenantId.toString());
+            body.put("plan", planCode == null ? "demo" : planCode);
+            body.put("sector", sector == null ? "" : sector);
+            body.put("env", billingEnv);
+            var resp = http.postForEntity(
+                    llmUrl.replaceAll("/$", "") + "/internal/billing/usage",
+                    new HttpEntity<>(body, h),
+                    Map.class);
+            Map<?, ?> payload = resp.getBody();
+            if (payload == null || !(payload.get("used") instanceof Number n)) {
+                return 0;
+            }
+            return Math.max(0, n.intValue());
+        } catch (Exception e) {
+            logUsageFailure(tenantId, e);
+            return 0;
+        }
     }
 
     private boolean whatsappIncluded(String planCode) {

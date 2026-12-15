@@ -176,6 +176,10 @@ public class RegistrationService {
                 SectorOnboarding.toJson(vertical, profile),
                 request.getPlanIntent()));
         tenant.setContractLanguage(profile.get("contractLanguage"));
+        boolean openTrial = SectorOnboarding.shouldOpenTrial(vertical, profile);
+        if (openTrial) {
+            startDemoClock(tenant);
+        }
         attributeReseller(tenant, request.getReferralCode());
         tenant = tenantRepository.save(tenant);
         tenantRepository.flush();
@@ -200,7 +204,9 @@ public class RegistrationService {
                 profile.get("contractCountry"),
                 "registration",
                 ev);
-        entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
+        if (openTrial) {
+            entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
+        }
         return new Result(user, null);
     }
 
@@ -299,6 +305,10 @@ public class RegistrationService {
         tenant.setOnboardingProfile(SectorOnboarding.toJson(vertical, profile));
         tenant.setCountry(profile.get("contractCountry"));
         tenant.setContractLanguage(profile.get("contractLanguage"));
+        boolean openTrial = SectorOnboarding.shouldOpenTrial(vertical, profile);
+        if (openTrial) {
+            startDemoClock(tenant);
+        }
         tenantRepository.save(tenant);
         acceptance.record(
                 tenant.getId(),
@@ -307,7 +317,9 @@ public class RegistrationService {
                 profile.get("contractCountry"),
                 "social_signup",
                 ev);
-        entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
+        if (openTrial) {
+            entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
+        }
     }
 
     @Transactional
@@ -351,7 +363,6 @@ public class RegistrationService {
         tenant.setCountry(country);
         tenant.setDataRegion("eu");
         tenant.setLastSeenAt(OffsetDateTime.now());
-        startDemoClock(tenant);
         return tenant;
     }
 

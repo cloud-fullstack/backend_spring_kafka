@@ -43,7 +43,12 @@ public final class TenantVerticals {
             Map.entry("ecommerce", "ecommerce"),
             Map.entry("real-estate", "real_estate"),
             Map.entry("real_estate", "real_estate"),
-            Map.entry("immobiliare", "real_estate"));
+            Map.entry("immobiliare", "real_estate"),
+            Map.entry("publishing", "publishing"),
+            Map.entry("publisher", "publishing"),
+            Map.entry("casa-editrice", "publishing"),
+            Map.entry("casa_editrice", "publishing"),
+            Map.entry("editoria", "publishing"));
 
     private static final Map<String, String> BUSINESS_TYPES = Map.ofEntries(
             Map.entry("doctor", "doctor"),
@@ -69,7 +74,12 @@ public final class TenantVerticals {
             Map.entry("ecommerce", "ecommerce"),
             Map.entry("real-estate", "real_estate"),
             Map.entry("real_estate", "real_estate"),
-            Map.entry("immobiliare", "real_estate"));
+            Map.entry("immobiliare", "real_estate"),
+            Map.entry("publishing", "publishing"),
+            Map.entry("publisher", "publishing"),
+            Map.entry("casa-editrice", "publishing"),
+            Map.entry("casa_editrice", "publishing"),
+            Map.entry("editoria", "publishing"));
 
     private TenantVerticals() {}
 
