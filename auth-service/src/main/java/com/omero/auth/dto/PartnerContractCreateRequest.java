@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PartnerContractCreateRequest {
-    /** REFERRAL | RESELLER (legacy CUSTOM | ZONE | CODE | DPA ancora accettati). */
+    /** REFERRAL | RESELLER | SALES (legacy CUSTOM | ZONE | CODE | DPA ancora accettati). */
     @NotBlank
     private String type;
 }

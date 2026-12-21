@@ -47,7 +47,8 @@ public class PartnerProgramService {
 
     private static final Logger log = LoggerFactory.getLogger(PartnerProgramService.class);
     private static final String PENDING_LEGAL = "pending-legal-review";
-    private static final Set<String> TYPES = Set.of("CUSTOM", "ZONE", "CODE", "DPA", "REFERRAL", "RESELLER");
+    private static final Set<String> TYPES = Set.of(
+            "CUSTOM", "ZONE", "CODE", "DPA", "REFERRAL", "RESELLER", "SALES");
     private static final Set<String> INTERESTS = Set.of("REFERRAL", "RESELLER", "BOTH");
     private static final Map<String, Set<String>> PARTNER_LOCALES = Map.of(
             "IT", Set.of("it"),
@@ -348,26 +349,45 @@ public class PartnerProgramService {
         return t;
     }
 
+    /**
+     * Legacy recurring SaaS bps for already-signed rows ({@code rate_bps} in DB).
+     * CODE 700 here is the old 7% on the fee — not the new one-off. New rows use
+     * {@link #newAgreementSaasBps} (0) + {@link #oneTimeRateBps} (CODE 700 one-off).
+     */
     static int rateBps(String type) {
         return switch (type) {
             case "CUSTOM" -> 1500;
             case "REFERRAL" -> 0;
             case "ZONE" -> 1000;
             case "CODE" -> 700;
-            case "DPA", "RESELLER" -> 0;
+            case "DPA", "RESELLER", "SALES" -> 0;
             default -> throw new IllegalArgumentException("Invalid request");
         };
     }
 
-    /** One-time setup commission in basis points (CUSTOM 25%, ZONE 15%, CODE n/a). */
+    /** New agreements: no recurring SaaS commission (existing signed rows keep {@link #rateBps}). */
+    static int newAgreementSaasBps(String type) {
+        typeOf(type);
+        return 0;
+    }
+
+    /**
+     * One-time commission on install/integration (CUSTOM/REFERRAL 15%, ZONE 10%, CODE 7%).
+     * Reseller = margin not commission. Sales Partner = per-assignment, not a list rate.
+     */
     static int oneTimeRateBps(String type) {
         return switch (type) {
-            case "CUSTOM" -> 2500;
-            case "REFERRAL" -> 0;
-            case "ZONE" -> 1500;
-            case "CODE", "DPA", "RESELLER" -> 0;
+            case "CUSTOM", "REFERRAL" -> 1500;
+            case "ZONE" -> 1000;
+            case "CODE" -> 700;
+            case "DPA", "RESELLER", "SALES" -> 0;
             default -> throw new IllegalArgumentException("Invalid request");
         };
+    }
+
+    /** Recurring SaaS payout only if the stored row still has a positive rate_bps (pre-migration). */
+    static boolean usesRecurringSaas(int storedRateBps) {
+        return storedRateBps > 0;
     }
 
     static String normalizedSha(String sha) {
@@ -720,7 +740,7 @@ public class PartnerProgramService {
                 .addValue("rid", resellerId)
                 .addValue("type", type)
                 .addValue("tid", tpl.id())
-                .addValue("bps", rateBps(type))
+                .addValue("bps", newAgreementSaasBps(type))
                 .addValue("body", body)
                 .addValue("sha", sha);
         UUID id = db.named().queryForObject("""
@@ -730,7 +750,7 @@ public class PartnerProgramService {
                     (:rid, :type, :tid, :bps, 'SENT', :body, :sha)
                 RETURNING id
                 """, p, (rs, i) -> rs.getObject("id", UUID.class));
-        return toContract(id, type, "SENT", rateBps(type), sha, body, tpl.title(),
+        return toContract(id, type, "SENT", newAgreementSaasBps(type), sha, body, tpl.title(),
                 String.valueOf(tpl.version()), false, tpl.published());
     }
 

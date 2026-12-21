@@ -45,6 +45,7 @@ public class SecurityConfig {
                                 "/api/reseller/applications",
                                 "/api/auth/login", "/api/auth/social/*",
                                 "/api/auth/forgot-password", "/api/auth/reset-password",
+                                "/api/auth/contact-request",
                                 "/webhooks/lemonsqueezy", "/webhooks/stripe",
                                 "/api/billing/waitlist").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/billing/plans", "/api/auth/social/config",

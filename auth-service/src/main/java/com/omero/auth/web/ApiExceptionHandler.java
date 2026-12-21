@@ -130,6 +130,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                  "Invalid booking notification email",
                  "Invalid catalog URL",
                  "Invalid onboarding profile",
+                 "Invalid contact request",
                  "Security verification failed" -> raw;
             default -> "Invalid request";
         };

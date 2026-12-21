@@ -26,6 +26,7 @@ class PartnerProgramServiceTest {
         assertEquals("DPA", PartnerProgramService.typeOf("dpa"));
         assertEquals("REFERRAL", PartnerProgramService.typeOf("referral"));
         assertEquals("RESELLER", PartnerProgramService.typeOf("reseller"));
+        assertEquals("SALES", PartnerProgramService.typeOf("sales"));
         assertThrows(IllegalArgumentException.class, () -> PartnerProgramService.typeOf("BRIEF"));
         assertEquals("BOTH", PartnerProgramService.interestOf("both"));
         assertEquals("RESELLER", PartnerProgramService.interestOf("RESELLER"));
@@ -48,11 +49,16 @@ class PartnerProgramServiceTest {
         assertEquals(0, PartnerProgramService.rateBps("DPA"));
         assertEquals(0, PartnerProgramService.rateBps("REFERRAL"));
         assertEquals(0, PartnerProgramService.rateBps("RESELLER"));
-        assertEquals(2500, PartnerProgramService.oneTimeRateBps("CUSTOM"));
-        assertEquals(0, PartnerProgramService.oneTimeRateBps("REFERRAL"));
+        assertEquals(0, PartnerProgramService.rateBps("SALES"));
+        assertEquals(0, PartnerProgramService.newAgreementSaasBps("CUSTOM"));
+        assertTrue(PartnerProgramService.usesRecurringSaas(1500));
+        assertFalse(PartnerProgramService.usesRecurringSaas(0));
+        assertEquals(1500, PartnerProgramService.oneTimeRateBps("CUSTOM"));
+        assertEquals(1500, PartnerProgramService.oneTimeRateBps("REFERRAL"));
         assertEquals(0, PartnerProgramService.oneTimeRateBps("RESELLER"));
-        assertEquals(1500, PartnerProgramService.oneTimeRateBps("ZONE"));
-        assertEquals(0, PartnerProgramService.oneTimeRateBps("CODE"));
+        assertEquals(0, PartnerProgramService.oneTimeRateBps("SALES"));
+        assertEquals(1000, PartnerProgramService.oneTimeRateBps("ZONE"));
+        assertEquals(700, PartnerProgramService.oneTimeRateBps("CODE"));
     }
 
     @Test

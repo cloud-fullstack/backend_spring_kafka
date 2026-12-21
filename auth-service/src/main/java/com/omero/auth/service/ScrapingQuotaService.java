@@ -1,5 +1,6 @@
 package com.omero.auth.service;
 
+import com.omero.auth.plan.PublicPlanCatalog;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
@@ -9,7 +10,7 @@ import java.util.Map;
 @Service
 public class ScrapingQuotaService {
 
-    public static final int BRONZE_PRODUCT_LIMIT = 200;
+    public static final int BRONZE_PRODUCT_LIMIT = PublicPlanCatalog.demoProductLimit();
 
     public int productLimit(String planCode) {
         String code = planCode == null ? "demo" : planCode.trim().toLowerCase(Locale.ROOT);

@@ -16,6 +16,8 @@ import java.util.Map;
  * </ul>
  *
  * Unknown vertical → {@code "other"}. Unknown business type → {@code null} (no handler).
+ * {@code publishing} is seeded in {@code omero_db_setup.sql}; apply that INSERT if
+ * live {@code business_verticals} still lacks the row (FK on tenants).
  */
 public final class TenantVerticals {
 

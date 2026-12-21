@@ -2,6 +2,7 @@ package com.omero.auth.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.omero.auth.plan.PublicPlanCatalog;
 
 import java.net.IDN;
 import java.net.InetAddress;
@@ -22,8 +23,8 @@ public final class SectorOnboarding {
 
     public static final int DEMO_TRIAL_DAYS = 7;
     /** Silver listino generale (SectorPricingStep). Welcome mail uses Bronze via {@link #proMonthlyEur}. */
-    public static final int PRO_MONTHLY_EUR = 69;
-    public static final int BRONZE_MONTHLY_EUR = 29;
+    public static final int PRO_MONTHLY_EUR = PublicPlanCatalog.monthlyEur("silver", "ecommerce");
+    public static final int BRONZE_MONTHLY_EUR = PublicPlanCatalog.monthlyEur("bronze", "ecommerce");
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_VALUE = 400;
@@ -95,11 +96,12 @@ public final class SectorOnboarding {
     }
 
     public static Addon teaserAddon(String vertical) {
-        return switch (vertical == null ? "" : vertical) {
-            case "real_estate" -> new Addon("calendar_agency", 690);
-            case "vehicle_rental" -> new Addon("calendar_rent", 1190);
-            case "hospitality" -> new Addon("booking_airbnb", 490);
-            case "ecommerce", "publishing" -> new Addon("shop_integration", 890);
+        String v = vertical == null ? "" : vertical;
+        return switch (v) {
+            case "real_estate" -> new Addon("calendar_agency", PublicPlanCatalog.oneOffStandard(v, 1));
+            case "vehicle_rental" -> new Addon("calendar_rent", PublicPlanCatalog.oneOffStandard(v, 1));
+            case "hospitality" -> new Addon("booking_airbnb", PublicPlanCatalog.oneOffStandard(v, 1));
+            case "ecommerce", "publishing" -> new Addon("shop_integration", PublicPlanCatalog.oneOffCart(v));
             case "medical" -> new Addon("calendar_professional", null);
             default -> null;
         };

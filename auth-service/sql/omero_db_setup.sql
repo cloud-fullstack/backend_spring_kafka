@@ -47,7 +47,7 @@ INSERT INTO business_verticals (code, name, sensitive_data) VALUES
     ('restaurant',     'Ristorazione',                        false),
     ('ecommerce',      'E-commerce',                          false),
     ('real_estate',    'Agenzia immobiliare',                 false),
-    ('publishing',     'Casa editrice',                       false),
+    ('publishing',     'Casa editrice',                       false),  -- richiesto da TenantVerticals; ON CONFLICT DO NOTHING se già c'è
     ('other',          'Altro',                               false)
 ON CONFLICT (code) DO NOTHING;
 
