@@ -271,8 +271,11 @@ CREATE TABLE IF NOT EXISTS plan_waitlist (
     plan_code  VARCHAR(50) NOT NULL,
     tenant_id  UUID REFERENCES tenants(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    erase_after TIMESTAMPTZ NOT NULL DEFAULT (now() + INTERVAL '12 months'),
     UNIQUE (email, plan_code)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS plan_waitlist_email_plan_lower
+    ON plan_waitlist (lower(email), plan_code);
 
 INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, features) VALUES
  ('whatsapp', 'WhatsApp Business', 10.00, 'monthly', 10,
@@ -465,6 +468,10 @@ CREATE TABLE IF NOT EXISTS tenant_service_refs (
 CREATE INDEX IF NOT EXISTS idx_tsrefs_service ON tenant_service_refs (service, external_ref);
 
 -- DPA / informative verso i clienti (tenant). Il DPA partner sta su feaci.
+-- Cluster: SPRING_DATASOURCE_URL = telemaco_db (condiviso DEV/PROD). I tipi
+-- direct_master / country_schedule e le colonne country, body_markdown, status
+-- li aggiunge sql/telemaco_direct_contracts.sql su telemaco_db, non questo file
+-- (bootstrap locale omero_db).
 CREATE TABLE IF NOT EXISTS legal_documents (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     doc_type        TEXT NOT NULL CHECK (doc_type IN (

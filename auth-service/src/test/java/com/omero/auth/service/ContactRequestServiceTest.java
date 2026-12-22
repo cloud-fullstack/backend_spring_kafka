@@ -38,7 +38,7 @@ class ContactRequestServiceTest {
         lenient().when(provider.getIfAvailable()).thenReturn(sender);
         lenient().when(sender.createMimeMessage()).thenAnswer(i -> new MimeMessage((Session) null));
         service = new ContactRequestService(turnstile, provider, "noreply@telemaco.app",
-                "commerciale@telemaco.app", now::get);
+                "business@telemaco.app", now::get);
     }
 
     private static ContactRequest callback() {
@@ -58,7 +58,7 @@ class ContactRequestServiceTest {
         ArgumentCaptor<MimeMessage> cap = ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(cap.capture());
         MimeMessage m = cap.getValue();
-        assertEquals("commerciale@telemaco.app", m.getAllRecipients()[0].toString());
+        assertEquals("business@telemaco.app", m.getAllRecipients()[0].toString());
         assertEquals("cliente@example.com", m.getReplyTo()[0].toString());
         assertTrue(m.getSubject().contains("Agenzia immobiliare"));
         String body = (String) m.getContent();

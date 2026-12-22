@@ -93,8 +93,11 @@ CREATE TABLE IF NOT EXISTS plan_waitlist (
     plan_code  VARCHAR(50) NOT NULL,
     tenant_id  UUID REFERENCES tenants(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    erase_after TIMESTAMPTZ NOT NULL DEFAULT (now() + INTERVAL '12 months'),
     UNIQUE (email, plan_code)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS plan_waitlist_email_plan_lower
+    ON plan_waitlist (lower(email), plan_code);
 
 INSERT INTO subscription_plans (code, name, price, billing_period, sort_order, features) VALUES
  ('whatsapp', 'WhatsApp Business', 10.00, 'monthly', 10,

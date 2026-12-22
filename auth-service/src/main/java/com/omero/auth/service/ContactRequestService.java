@@ -65,7 +65,7 @@ public class ContactRequestService {
             ObjectProvider<JavaMailSender> mailSender,
             @Value("${app.mail-from:}") String mailFrom,
             @Value("${spring.mail.username:}") String smtpUser,
-            @Value("${app.sales-inbox:commerciale@telemaco.app}") String inbox) {
+            @Value("${app.sales-inbox:business@telemaco.app}") String inbox) {
         this(turnstileService, mailSender, mailFrom.isBlank() ? smtpUser : mailFrom, inbox,
                 System::currentTimeMillis);
     }

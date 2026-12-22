@@ -94,6 +94,8 @@ class PartnerProgramServiceTest {
         when(req.getHeader("CF-Connecting-IP")).thenReturn("203.0.113.10");
         when(req.getHeader("X-Forwarded-For")).thenReturn("198.51.100.1");
         when(req.getHeader("X-Real-IP")).thenReturn("198.51.100.1");
+        when(req.getHeader("X-Client-IP")).thenReturn("198.51.100.9");
+        when(req.getRemoteAddr()).thenReturn("10.42.0.8");
         assertEquals("203.0.113.10", PartnerProgramService.clientIp(req));
     }
 
@@ -104,8 +106,45 @@ class PartnerProgramServiceTest {
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         when(req.getHeader("X-Forwarded-Host")).thenReturn(null);
         when(req.getHeader("X-Real-IP")).thenReturn(null);
+        when(req.getHeader("X-Client-IP")).thenReturn(null);
         when(req.getRemoteAddr()).thenReturn("10.0.0.5");
         assertEquals("10.0.0.5", PartnerProgramService.clientIp(req));
+    }
+
+    @Test
+    void clientIpIgnoresGatewayHeaderWhenTraefikSetsForwardedHost() {
+        HttpServletRequest req = mock(HttpServletRequest.class);
+        when(req.getHeader("X-Client-IP")).thenReturn("203.0.113.40");
+        when(req.getHeader("X-Forwarded-For")).thenReturn(null);
+        when(req.getHeader("X-Forwarded-Host")).thenReturn("omero.dev");
+        when(req.getHeader("CF-Connecting-IP")).thenReturn("198.51.100.7");
+        when(req.getHeader("X-Real-IP")).thenReturn("10.42.0.1");
+        when(req.getRemoteAddr()).thenReturn("10.42.0.16");
+        assertEquals("198.51.100.7", PartnerProgramService.clientIp(req));
+    }
+
+    @Test
+    void clientIpFromGatewayHeaderOnClusterPeer() {
+        HttpServletRequest req = mock(HttpServletRequest.class);
+        when(req.getHeader("X-Client-IP")).thenReturn("203.0.113.40");
+        when(req.getHeader("X-Forwarded-For")).thenReturn(null);
+        when(req.getHeader("X-Forwarded-Host")).thenReturn(null);
+        when(req.getHeader("CF-Connecting-IP")).thenReturn(null);
+        when(req.getHeader("X-Real-IP")).thenReturn(null);
+        when(req.getRemoteAddr()).thenReturn("10.42.0.16");
+        assertEquals("203.0.113.40", PartnerProgramService.clientIp(req));
+    }
+
+    @Test
+    void clientIpIgnoresGatewayHeaderFromPublicPeer() {
+        HttpServletRequest req = mock(HttpServletRequest.class);
+        when(req.getHeader("X-Client-IP")).thenReturn("203.0.113.40");
+        when(req.getHeader("X-Forwarded-For")).thenReturn(null);
+        when(req.getHeader("X-Forwarded-Host")).thenReturn(null);
+        when(req.getHeader("CF-Connecting-IP")).thenReturn(null);
+        when(req.getHeader("X-Real-IP")).thenReturn(null);
+        when(req.getRemoteAddr()).thenReturn("198.51.100.20");
+        assertEquals("198.51.100.20", PartnerProgramService.clientIp(req));
     }
 
     @Test

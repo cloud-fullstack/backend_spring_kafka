@@ -22,6 +22,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -167,7 +169,7 @@ public class PartnerProgramService {
                 return rid;
             });
         } catch (RuntimeException e) {
-            log.warn("feaci application insert failed");
+            log.warn("feaci application insert failed {}", e.getClass().getSimpleName());
             resellerRepository.delete(referral);
             userRepository.delete(user);
             if (e instanceof DataAccessException) {
@@ -863,6 +865,7 @@ public class PartnerProgramService {
         return doc == null ? "1.0" : doc.version();
     }
 
+    /** Template partner su **feaci**.legal_documents, non telemaco_db (contratto diretto). */
     private LegalDoc legalDoc(PartnerDb db, String docType) {
         try {
             return db.named().queryForObject("""
@@ -935,10 +938,18 @@ public class PartnerProgramService {
         if (request == null) {
             return null;
         }
+        // Gateway (cluster) sets X-Client-IP from CF / req.ip. Trust it only
+        // from a private peer and without Traefik XFF (client cannot spoof).
+        boolean viaTraefik = hasHeader(request, "X-Forwarded-For") || hasHeader(request, "X-Forwarded-Host");
+        if (fromGatewayPeer(request) && !viaTraefik) {
+            String gw = header(request, "X-Client-IP");
+            if (inetOrNull(gw) != null) {
+                return gw.trim();
+            }
+        }
         // CF-Connecting-IP è il partner solo se l’origine accetta traffico
         // esclusivamente da Cloudflare. Se omero.dev è raggiungibile in diretto,
         // l’intestazione è falsificabile: Traefik la inoltra.
-        boolean viaTraefik = hasHeader(request, "X-Forwarded-For") || hasHeader(request, "X-Forwarded-Host");
         if (viaTraefik) {
             String cf = header(request, "CF-Connecting-IP");
             if (inetOrNull(cf) != null) {
@@ -955,6 +966,19 @@ public class PartnerProgramService {
             return parts[0].trim();
         }
         return request.getRemoteAddr();
+    }
+
+    static boolean fromGatewayPeer(HttpServletRequest request) {
+        String remote = request.getRemoteAddr();
+        if (remote == null || remote.isBlank()) {
+            return false;
+        }
+        try {
+            InetAddress addr = InetAddress.getByName(remote);
+            return addr.isSiteLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress();
+        } catch (UnknownHostException e) {
+            return false;
+        }
     }
 
     public static String userAgent(HttpServletRequest request) {

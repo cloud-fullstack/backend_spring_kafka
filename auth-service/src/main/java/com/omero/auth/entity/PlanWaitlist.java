@@ -38,4 +38,7 @@ public class PlanWaitlist {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
+
+    @Column(name = "erase_after")
+    private OffsetDateTime eraseAfter;
 }

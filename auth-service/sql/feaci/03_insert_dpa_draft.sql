@@ -17,7 +17,7 @@ FROM (SELECT $boddeat$# Auftragsverarbeitungsvertrag (AVV / DPA) — Anlage 3
 
 **Auftragsverarbeiter:** {{reseller_legal_name}}, mit Sitz in {{reseller_address}}, USt-IdNr. {{reseller_vat}} — nachfolgend „Partner“.
 
-**Unterauftragsverarbeiter:** [Telem / ChatChat — Vertragsentität zu bestätigen], [Anschrift] — der die technische Infrastruktur bereitstellt.
+**Unterauftragsverarbeiter:** [Telemaco / ChatChat — Vertragsentität zu bestätigen], [Anschrift] — der die technische Infrastruktur bereitstellt.
 
 ## Gegenstand und Dauer
 
@@ -29,7 +29,7 @@ Der Partner verarbeitet personenbezogene Daten der Endnutzer des Kunden ausschli
 - Inhalt der Assistenzgespräche.
 - Technische Sitzungsmetadaten (Zeitstempel, anonyme Sitzungskennungen).
 
-Besondere Kategorien (Art. 9 DSGVO), einschließlich Gesundheitsdaten, können anfallen, wenn der Endkunde im medizinischen Bereich tätig ist. Die automatische Schwärzung erfasst nur E-Mail-Adressen und Telefonnummern; Namen, Symptome und andere im Chat eingegebene Texte können das Sprachmodell (Together.ai, USA) unter Standardvertragsklauseln erreichen. Partner und Endkunde müssen dies in der Information der betroffenen Personen und, soweit erforderlich, in einer Datenschutz-Folgenabschätzung angeben.
+Besondere Kategorien (Art. 9 DSGVO), einschließlich Gesundheitsdaten, können anfallen, wenn der Endkunde im medizinischen Bereich tätig ist. Die automatische Schwärzung erfasst nur E-Mail-Adressen und Telefonnummern; Namen, Symptome und andere im Chat eingegebene Texte können das Sprachmodell (DeepInfra, primär, und Together.ai, Reserve, USA) unter Standardvertragsklauseln erreichen. Partner und Endkunde müssen dies in der Information der betroffenen Personen und, soweit erforderlich, in einer Datenschutz-Folgenabschätzung angeben.
 
 ## Weisungen des Verantwortlichen
 
@@ -62,7 +62,7 @@ Der Verantwortliche ist berechtigt, die Einhaltung dieses Vertrags zu überprüf
 
 ## Übermittlung außerhalb der EU
 
-Der Partner übermittelt personenbezogene Daten nicht außerhalb des Europäischen Wirtschaftsraums ohne vorherige schriftliche Zustimmung des Verantwortlichen und ohne geeignete Garantien nach Art. 46 bis 49 DSGVO.
+Der Partner übermittelt personenbezogene Daten nicht außerhalb des Europäischen Wirtschaftsraums ohne vorherige schriftliche Zustimmung des Verantwortlichen und ohne geeignete Garantien nach Art. 46 bis 49 DSGVO. Die schriftliche Zustimmung gilt hiermit für DeepInfra, Inc. und Together Computer, Inc. (Together.ai) auf Grundlage der Standardvertragsklauseln (SCC).
 
 ## Haftung
 
@@ -91,7 +91,7 @@ FROM (SELECT $boddede$# Auftragsverarbeitungsvertrag (AVV / DPA) — Anlage 3
 
 **Auftragsverarbeiter:** {{reseller_legal_name}}, mit Sitz in {{reseller_address}}, USt-IdNr. {{reseller_vat}} — nachfolgend „Partner“.
 
-**Unterauftragsverarbeiter:** [Telem / ChatChat — Vertragsentität zu bestätigen], [Anschrift] — der die technische Infrastruktur bereitstellt.
+**Unterauftragsverarbeiter:** [Telemaco / ChatChat — Vertragsentität zu bestätigen], [Anschrift] — der die technische Infrastruktur bereitstellt.
 
 ## Gegenstand und Dauer
 
@@ -103,7 +103,7 @@ Der Partner verarbeitet personenbezogene Daten der Endnutzer des Kunden ausschli
 - Inhalt der Assistenzgespräche.
 - Technische Sitzungsmetadaten (Zeitstempel, anonyme Sitzungskennungen).
 
-Besondere Kategorien (Art. 9 DSGVO), einschließlich Gesundheitsdaten, können anfallen, wenn der Endkunde im medizinischen Bereich tätig ist. Die automatische Schwärzung erfasst nur E-Mail-Adressen und Telefonnummern; Namen, Symptome und andere im Chat eingegebene Texte können das Sprachmodell (Together.ai, USA) unter Standardvertragsklauseln erreichen. Partner und Endkunde müssen dies in der Information der betroffenen Personen und, soweit erforderlich, in einer Datenschutz-Folgenabschätzung angeben.
+Besondere Kategorien (Art. 9 DSGVO), einschließlich Gesundheitsdaten, können anfallen, wenn der Endkunde im medizinischen Bereich tätig ist. Die automatische Schwärzung erfasst nur E-Mail-Adressen und Telefonnummern; Namen, Symptome und andere im Chat eingegebene Texte können das Sprachmodell (DeepInfra, primär, und Together.ai, Reserve, USA) unter Standardvertragsklauseln erreichen. Partner und Endkunde müssen dies in der Information der betroffenen Personen und, soweit erforderlich, in einer Datenschutz-Folgenabschätzung angeben.
 
 ## Weisungen des Verantwortlichen
 
@@ -136,7 +136,7 @@ Der Verantwortliche ist berechtigt, die Einhaltung dieses Vertrags zu überprüf
 
 ## Übermittlung außerhalb der EU
 
-Der Partner übermittelt personenbezogene Daten nicht außerhalb des Europäischen Wirtschaftsraums ohne vorherige schriftliche Zustimmung des Verantwortlichen und ohne geeignete Garantien nach Art. 46 bis 49 DSGVO.
+Der Partner übermittelt personenbezogene Daten nicht außerhalb des Europäischen Wirtschaftsraums ohne vorherige schriftliche Zustimmung des Verantwortlichen und ohne geeignete Garantien nach Art. 46 bis 49 DSGVO. Die schriftliche Zustimmung gilt hiermit für DeepInfra, Inc. und Together Computer, Inc. (Together.ai) auf Grundlage der Standardvertragsklauseln (SCC).
 
 ## Haftung
 
@@ -165,7 +165,7 @@ FROM (SELECT $bodenie$# Data Processing Agreement (DPA) — Annex 3
 
 **Processor:** {{reseller_legal_name}}, registered at {{reseller_address}}, VAT {{reseller_vat}} — hereinafter "Partner".
 
-**Sub-processor:** [Telem / ChatChat — contracting entity to be confirmed], [registered address] — providing the technical infrastructure.
+**Sub-processor:** [Telemaco / ChatChat — contracting entity to be confirmed], [registered address] — providing the technical infrastructure.
 
 ## Subject matter and duration
 
@@ -177,7 +177,7 @@ The Partner processes personal data of the Controller's end-users solely to deli
 - Conversation content of the assistance sessions.
 - Technical session metadata (timestamps, anonymous session identifiers).
 
-Special-category data (Art. 9 GDPR), including health data, may be processed where the end-customer operates in the medical sector. Automatic redaction covers only email addresses and phone numbers; names, symptoms and other text typed in chat may reach the language model (Together.ai, United States) under Standard Contractual Clauses. The Partner and the end-customer must record this in the notice to data subjects and, where required, in a DPIA.
+Special-category data (Art. 9 GDPR), including health data, may be processed where the end-customer operates in the medical sector. Automatic redaction covers only email addresses and phone numbers; names, symptoms and other text typed in chat may reach the language model (DeepInfra, primary, and Together.ai, backup, United States) under Standard Contractual Clauses. The Partner and the end-customer must record this in the notice to data subjects and, where required, in a DPIA.
 
 ## Controller instructions
 
@@ -210,7 +210,7 @@ The Controller has the right to verify compliance with this agreement, including
 
 ## Extra-EU transfers
 
-The Partner will not transfer personal data outside the European Economic Area without the Controller's prior written authorisation and appropriate safeguards under Arts. 46-49 GDPR.
+The Partner will not transfer personal data outside the European Economic Area without the Controller's prior written authorisation and appropriate safeguards under Arts. 46-49 GDPR. This written authorisation is hereby given for DeepInfra, Inc. and Together Computer, Inc. (Together.ai) on the basis of Standard Contractual Clauses (SCCs).
 
 ## Liability
 
@@ -239,7 +239,7 @@ FROM (SELECT $bodeses$# Acuerdo de Encargo del Tratamiento de Datos (DPA) — An
 
 **Encargado del tratamiento:** {{reseller_legal_name}}, con domicilio en {{reseller_address}}, NIF/IVA {{reseller_vat}} — en adelante "Partner".
 
-**Subencargado:** [Telem / ChatChat — entidad contratante por confirmar], [domicilio] — que presta la infraestructura técnica.
+**Subencargado:** [Telemaco / ChatChat — entidad contratante por confirmar], [domicilio] — que presta la infraestructura técnica.
 
 ## Objeto y duración
 
@@ -251,7 +251,7 @@ El Partner trata datos personales de los usuarios finales del Cliente exclusivam
 - Contenido de las conversaciones de asistencia.
 - Metadatos técnicos de sesión (marcas de tiempo, identificadores anónimos de sesión).
 
-Pueden tratarse categorías especiales (art. 9 RGPD), incluidos datos de salud, si el cliente final opera en el sector médico. La redacción automática cubre solo correo y teléfonos; nombres, síntomas y otro texto escrito en el chat pueden llegar al modelo lingüístico (Together.ai, Estados Unidos) con Cláusulas contractuales tipo. El Partner y el cliente final deben declararlo en la información a los interesados y, si procede, en una EIPD.
+Pueden tratarse categorías especiales (art. 9 RGPD), incluidos datos de salud, si el cliente final opera en el sector médico. La redacción automática cubre solo correo y teléfonos; nombres, síntomas y otro texto escrito en el chat pueden llegar al modelo lingüístico (DeepInfra, principal, y Together.ai, reserva, Estados Unidos) con Cláusulas contractuales tipo. El Partner y el cliente final deben declararlo en la información a los interesados y, si procede, en una EIPD.
 
 ## Instrucciones del Responsable
 
@@ -284,7 +284,7 @@ El Responsable tiene derecho a verificar el cumplimiento de este acuerdo, tambi�
 
 ## Transferencias fuera de la UE
 
-El Partner no transferirá datos personales fuera del Espacio Económico Europeo sin autorización previa y escrita del Responsable ni sin las garantías adecuadas conforme a los arts. 46 a 49 RGPD.
+El Partner no transferirá datos personales fuera del Espacio Económico Europeo sin autorización previa y escrita del Responsable ni sin las garantías adecuadas conforme a los arts. 46 a 49 RGPD. La autorización escrita se otorga aquí para DeepInfra, Inc. y Together Computer, Inc. (Together.ai) sobre la base de las Cláusulas Contractuales Tipo (SCC).
 
 ## Responsabilidad
 
@@ -313,7 +313,7 @@ FROM (SELECT $bodfrbe$# Accord de traitement des données (DPA) — Annexe 3
 
 **Sous-traitant :** {{reseller_legal_name}}, dont le siège est {{reseller_address}}, TVA {{reseller_vat}} — ci-après « Partenaire ».
 
-**Sous-traitant ultérieur :** [Telem / ChatChat — entité contractante à confirmer], [adresse] — qui fournit l’infrastructure technique.
+**Sous-traitant ultérieur :** [Telemaco / ChatChat — entité contractante à confirmer], [adresse] — qui fournit l’infrastructure technique.
 
 ## Objet et durée
 
@@ -325,7 +325,7 @@ Le Partenaire traite les données personnelles des utilisateurs finaux du Client
 - Contenu des conversations d’assistance.
 - Métadonnées techniques de session (horodatages, identifiants de session anonymes).
 
-Des données de catégories particulières (art. 9 RGPD), y compris des données de santé, peuvent être traitées si le client final exerce dans le secteur médical. La rédaction automatique ne couvre que les e-mails et les numéros de téléphone ; noms, symptômes et autre texte saisi dans le chat peuvent atteindre le modèle linguistique (Together.ai, États-Unis) sous clauses contractuelles types. Le Partenaire et le client final doivent le déclarer dans l’information aux personnes et, le cas échéant, dans une AIPD.
+Des données de catégories particulières (art. 9 RGPD), y compris des données de santé, peuvent être traitées si le client final exerce dans le secteur médical. La rédaction automatique ne couvre que les e-mails et les numéros de téléphone ; noms, symptômes et autre texte saisi dans le chat peuvent atteindre le modèle linguistique (DeepInfra, principal, et Together.ai, secours, États-Unis) sous clauses contractuelles types. Le Partenaire et le client final doivent le déclarer dans l’information aux personnes et, le cas échéant, dans une AIPD.
 
 ## Instructions du Responsable de traitement
 
@@ -358,7 +358,7 @@ Le Responsable de traitement a le droit de vérifier le respect du présent acco
 
 ## Transferts hors UE
 
-Le Partenaire ne transfère pas de données personnelles hors de l’Espace économique européen sans l’autorisation écrite préalable du Responsable de traitement et sans les garanties appropriées prévues aux articles 46 à 49 du RGPD.
+Le Partenaire ne transfère pas de données personnelles hors de l’Espace économique européen sans l’autorisation écrite préalable du Responsable de traitement et sans les garanties appropriées prévues aux articles 46 à 49 du RGPD. L’autorisation écrite est donnée par les présentes pour DeepInfra, Inc. et Together Computer, Inc. (Together.ai) sur la base des clauses contractuelles types (CCT).
 
 ## Responsabilité
 
@@ -387,7 +387,7 @@ FROM (SELECT $bodfrfr$# Accord de traitement des données (DPA) — Annexe 3
 
 **Sous-traitant :** {{reseller_legal_name}}, dont le siège est {{reseller_address}}, TVA {{reseller_vat}} — ci-après « Partenaire ».
 
-**Sous-traitant ultérieur :** [Telem / ChatChat — entité contractante à confirmer], [adresse] — qui fournit l’infrastructure technique.
+**Sous-traitant ultérieur :** [Telemaco / ChatChat — entité contractante à confirmer], [adresse] — qui fournit l’infrastructure technique.
 
 ## Objet et durée
 
@@ -399,7 +399,7 @@ Le Partenaire traite les données personnelles des utilisateurs finaux du Client
 - Contenu des conversations d’assistance.
 - Métadonnées techniques de session (horodatages, identifiants de session anonymes).
 
-Des données de catégories particulières (art. 9 RGPD), y compris des données de santé, peuvent être traitées si le client final exerce dans le secteur médical. La rédaction automatique ne couvre que les e-mails et les numéros de téléphone ; noms, symptômes et autre texte saisi dans le chat peuvent atteindre le modèle linguistique (Together.ai, États-Unis) sous clauses contractuelles types. Le Partenaire et le client final doivent le déclarer dans l’information aux personnes et, le cas échéant, dans une AIPD.
+Des données de catégories particulières (art. 9 RGPD), y compris des données de santé, peuvent être traitées si le client final exerce dans le secteur médical. La rédaction automatique ne couvre que les e-mails et les numéros de téléphone ; noms, symptômes et autre texte saisi dans le chat peuvent atteindre le modèle linguistique (DeepInfra, principal, et Together.ai, secours, États-Unis) sous clauses contractuelles types. Le Partenaire et le client final doivent le déclarer dans l’information aux personnes et, le cas échéant, dans une AIPD.
 
 ## Instructions du Responsable de traitement
 
@@ -432,7 +432,7 @@ Le Responsable de traitement a le droit de vérifier le respect du présent acco
 
 ## Transferts hors UE
 
-Le Partenaire ne transfère pas de données personnelles hors de l’Espace économique européen sans l’autorisation écrite préalable du Responsable de traitement et sans les garanties appropriées prévues aux articles 46 à 49 du RGPD.
+Le Partenaire ne transfère pas de données personnelles hors de l’Espace économique européen sans l’autorisation écrite préalable du Responsable de traitement et sans les garanties appropriées prévues aux articles 46 à 49 du RGPD. L’autorisation écrite est donnée par les présentes pour DeepInfra, Inc. et Together Computer, Inc. (Together.ai) sur la base des clauses contractuelles types (CCT).
 
 ## Responsabilité
 
@@ -461,7 +461,7 @@ FROM (SELECT $bodnlbe$# Verwerkersovereenkomst (DPA) — Bijlage 3
 
 **Verwerker:** {{reseller_legal_name}}, gevestigd te {{reseller_address}}, btw {{reseller_vat}} — hierna "Partner".
 
-**Subverwerker:** [Telem / ChatChat — contracterende entiteit te bevestigen], [adres] — die de technische infrastructuur levert.
+**Subverwerker:** [Telemaco / ChatChat — contracterende entiteit te bevestigen], [adres] — die de technische infrastructuur levert.
 
 ## Onderwerp en duur
 
@@ -473,7 +473,7 @@ De Partner verwerkt persoonsgegevens van de eindgebruikers van de Klant uitsluit
 - Inhoud van de ondersteuningsgesprekken.
 - Technische sessiemetadata (tijdstempels, anonieme sessie-identificatoren).
 
-Bijzondere categorieën van gegevens (art. 9 AVG), waaronder gezondheidsgegevens, kunnen worden verwerkt als de eindklant in de medische sector actief is. Automatische redactie dekt alleen e-mailadressen en telefoonnummers; namen, symptomen en andere in de chat getypte tekst kunnen het taalmodel (Together.ai, VS) bereiken onder standaardcontractbepalingen. De Partner en de eindklant moeten dit vermelden in de informatie aan betrokkenen en, indien nodig, in een DPIA.
+Bijzondere categorieën van gegevens (art. 9 AVG), waaronder gezondheidsgegevens, kunnen worden verwerkt als de eindklant in de medische sector actief is. Automatische redactie dekt alleen e-mailadressen en telefoonnummers; namen, symptomen en andere in de chat getypte tekst kunnen het taalmodel (DeepInfra, primair, en Together.ai, reserve, VS) bereiken onder standaardcontractbepalingen. De Partner en de eindklant moeten dit vermelden in de informatie aan betrokkenen en, indien nodig, in een DPIA.
 
 ## Instructies van de Verwerkingsverantwoordelijke
 
@@ -486,7 +486,7 @@ De Partner treft passende technische en organisatorische maatregelen, waaronder:
 - Versleuteling tijdens transport (TLS 1.2+) en in rust (AES-256).
 - Toegang tot de gegevens beperkt tot gemachtigd personeel op basis van need-to-know.
 - Gespreklogs worden bewaard volgens de sectortermijn van de eindklant (medisch: 24 maanden vanaf het gesprek; hotel, restaurant, B&B en beauty: 12 maanden vanaf de afspraak of het gesprek; algemene ondersteuning: 6 maanden vanaf het gesprek) en daarna verwijderd, tenzij de wet anders vereist.
-- Melding van inbreuken aan de Verwerkingsverantwoordelijke binnen 24 uur na ontdekking.
+- Melding van inbreuken aan de Verwerkingsverantwoordelijke binnen 48 uur na ontdekking.
 
 ## Subverwerkers
 
@@ -506,7 +506,7 @@ De Verwerkingsverantwoordelijke heeft het recht de naleving van deze overeenkoms
 
 ## Doorgifte buiten de EU
 
-De Partner geeft geen persoonsgegevens door buiten de Europese Economische Ruimte zonder voorafgaande schriftelijke toestemming van de Verwerkingsverantwoordelijke en zonder passende waarborgen overeenkomstig de artikelen 46 tot 49 AVG.
+De Partner geeft geen persoonsgegevens door buiten de Europese Economische Ruimte zonder voorafgaande schriftelijke toestemming van de Verwerkingsverantwoordelijke en zonder passende waarborgen overeenkomstig de artikelen 46 tot 49 AVG. Deze schriftelijke toestemming geldt hierbij voor DeepInfra, Inc. en Together Computer, Inc. (Together.ai) op basis van de standaardcontractbepalingen (SCC).
 
 ## Aansprakelijkheid
 

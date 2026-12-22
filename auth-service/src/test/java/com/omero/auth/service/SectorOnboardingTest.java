@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SectorOnboardingTest {
@@ -128,6 +129,18 @@ class SectorOnboardingTest {
                 SectorOnboarding.sanitize("publishing", Map.of("activationMode", "whatever")));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
                 SectorOnboarding.sanitize("ecommerce", Map.of("productRange", "huge")));
+    }
+
+    @Test
+    void publishingTrialNeedsSuccessfulProbeForStandardAndCatalog() {
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "standard")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "catalog")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
+                "activationMode", "standard", "scrapeVerdict", "riuscito")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
+                "activationMode", "catalog", "scrapeVerdict", "riuscito")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "integration")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("medical", Map.of("activationMode", "standard")));
     }
 
     @Test

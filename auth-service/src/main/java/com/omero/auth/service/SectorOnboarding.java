@@ -171,15 +171,15 @@ public final class SectorOnboarding {
     }
 
     /**
-     * Prova 7 giorni: attivazione standard subito; catalogo editoria solo con sonda
-     * {@code riuscito}; integrazione mai (solo richiesta di contatto).
+     * Prova 7 giorni: integrazione mai. Editoria (standard o catalogo) solo con
+     * sonda {@code riuscito}. Altri settori: standard subito.
      */
     public static boolean shouldOpenTrial(String vertical, Map<String, String> profile) {
         String mode = profile == null ? "" : profile.getOrDefault("activationMode", "");
         if ("integration".equals(mode)) {
             return false;
         }
-        if ("catalog".equals(mode) && "publishing".equals(vertical == null ? "" : vertical)) {
+        if ("publishing".equals(vertical == null ? "" : vertical)) {
             return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
         }
         return true;

@@ -1,4 +1,6 @@
 -- V6 — tipo contratto DPA per i rivenditori (feaci).
+-- Solo database partner feaci. NON eseguire su telemaco_db:
+-- lì legal_documents.doc_type ha un CHECK diverso (direct_master / dpa_art28).
 -- Eseguire a mano come partner_app, dopo V5. Non è Flyway.
 -- Non inventa secret, hash o Price ID.
 --

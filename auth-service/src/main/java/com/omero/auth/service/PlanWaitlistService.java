@@ -8,20 +8,25 @@ import com.omero.auth.repository.PlanWaitlistRepository;
 import com.omero.auth.repository.SubscriptionPlanRepository;
 import com.omero.auth.web.PlanNotAvailableException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 @Service
 public class PlanWaitlistService {
 
     private static final int LIMIT = 8;
+    private static final Pattern EMAIL = Pattern.compile(
+            "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$");
+    private static final Duration RETENTION = Duration.ofDays(365);
 
     private final PlanWaitlistRepository waitlist;
     private final SubscriptionPlanRepository plans;
@@ -35,16 +40,19 @@ public class PlanWaitlistService {
         this.plans = plans;
     }
 
-    @Transactional
     public void join(String emailRaw, String planCodeRaw, UUID tenantId, HttpServletRequest request) {
-        String ip = clientIp(request);
+        String ip = PartnerProgramService.clientIp(request);
+        if (ip == null || ip.isBlank()) {
+            ip = "anon";
+        }
         int n = hits.get(ip, k -> new AtomicInteger()).incrementAndGet();
         if (n > LIMIT) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded");
         }
-        String email = emailRaw == null ? "" : emailRaw.trim().toLowerCase(Locale.ROOT);
+        String email = emailRaw == null ? "" : emailRaw.replaceAll("[\\r\\n\\x00-\\x1f\\x7f]", "")
+                .trim().toLowerCase(Locale.ROOT);
         String code = planCodeRaw == null ? "" : planCodeRaw.trim().toLowerCase(Locale.ROOT);
-        if (email.isBlank() || !email.contains("@")) {
+        if (email.isBlank() || !EMAIL.matcher(email).matches()) {
             throw new IllegalArgumentException("Invalid request");
         }
         SubscriptionPlan plan = plans.findByCodeIgnoreCase(code)
@@ -62,19 +70,12 @@ public class PlanWaitlistService {
         row.setEmail(email);
         row.setPlanCode(plan.getCode());
         row.setTenantId(tenantId);
-        waitlist.save(row);
+        row.setEraseAfter(OffsetDateTime.now().plus(RETENTION));
+        try {
+            waitlist.saveAndFlush(row);
+        } catch (DataIntegrityViolationException ignored) {
+            // Unique (lower(email), plan_code): concurrent duplicate.
+        }
     }
 
-    private static String clientIp(HttpServletRequest request) {
-        String real = request.getHeader("X-Real-IP");
-        if (real != null && !real.isBlank()) {
-            return real.trim();
-        }
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String[] parts = forwarded.split(",");
-            return parts[parts.length - 1].trim();
-        }
-        return request.getRemoteAddr() == null ? "anon" : request.getRemoteAddr();
-    }
 }
