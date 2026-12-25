@@ -61,14 +61,25 @@ public final class SectorOnboarding {
     private static final Set<String> SIZE_FIELDS = Set.of(
             "unitsCount", "fleetSize", "listingsCount", "productRange", "catalogTitles", "professionalCount");
 
+    /** Esiti sonda + shop: publishing e ecommerce in modalità catalogo. */
+    private static final List<String> CATALOG_PROBE_FIELDS = List.of(
+            "shopIntegration", "catalogUrl",
+            "scrapeVerdict", "scrapeJobId", "requestVariant",
+            "scrapeBooksFound", "scrapeBooksDeclared", "scrapeReason");
+
+    private static List<String> withCatalogProbe(String... base) {
+        List<String> all = new java.util.ArrayList<>(List.of(base));
+        all.addAll(CATALOG_PROBE_FIELDS);
+        all.addAll(MODE_FIELDS);
+        return List.copyOf(all);
+    }
+
     private static final Map<String, List<String>> FIELDS = Map.of(
             "hospitality", withModes("unitsCount", "address", "checkInTime", "checkOutTime", "cancelPolicy"),
             "vehicle_rental", withModes("fleetSize", "vehicleTypes", "pickupSites", "licenseCheck", "insuranceCheck"),
             "real_estate", withModes("listingsCount", "agentCount", "listingType", "operatingAreas", "portals"),
-            "ecommerce", withModes("platform", "productRange", "carriers", "catalogUrl"),
-            "publishing", withModes("catalogTitles", "shopIntegration", "catalogUrl",
-                    "scrapeVerdict", "scrapeJobId", "requestVariant",
-                    "scrapeBooksFound", "scrapeBooksDeclared", "scrapeReason"),
+            "ecommerce", withCatalogProbe("platform", "productRange", "carriers"),
+            "publishing", withCatalogProbe("catalogTitles"),
             "medical", withModes("professionalCount", "specialization", "managementSoftware", "treatsHealthData"),
             "legal", withModes("professionType", "professionalCount", "defaultSlotMinutes"),
             "accounting", withModes("professionType", "professionalCount", "defaultSlotMinutes"),
@@ -171,15 +182,15 @@ public final class SectorOnboarding {
     }
 
     /**
-     * Prova 7 giorni: integrazione mai. Editoria (standard o catalogo) solo con
-     * sonda {@code riuscito}. Altri settori: standard subito.
+     * Prova 7 giorni: integrazione mai. Catalogo (editoria e ecommerce) solo con
+     * sonda {@code riuscito}. Standard subito, senza scraping.
      */
     public static boolean shouldOpenTrial(String vertical, Map<String, String> profile) {
         String mode = profile == null ? "" : profile.getOrDefault("activationMode", "");
         if ("integration".equals(mode)) {
             return false;
         }
-        if ("publishing".equals(vertical == null ? "" : vertical)) {
+        if ("catalog".equals(mode)) {
             return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
         }
         return true;

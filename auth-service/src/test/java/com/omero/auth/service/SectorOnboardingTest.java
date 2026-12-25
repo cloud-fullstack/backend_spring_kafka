@@ -132,15 +132,34 @@ class SectorOnboardingTest {
     }
 
     @Test
-    void publishingTrialNeedsSuccessfulProbeForStandardAndCatalog() {
-        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "standard")));
+    void catalogTrialNeedsSuccessfulProbeRegardlessOfVertical() {
+        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "standard")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "standard")));
         assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "catalog")));
-        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
-                "activationMode", "standard", "scrapeVerdict", "riuscito")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "catalog")));
         assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
                 "activationMode", "catalog", "scrapeVerdict", "riuscito")));
-        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "integration")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of(
+                "activationMode", "catalog", "scrapeVerdict", "riuscito")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
+                "activationMode", "catalog", "scrapeVerdict", "parziale")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "integration")));
         assertTrue(SectorOnboarding.shouldOpenTrial("medical", Map.of("activationMode", "standard")));
+    }
+
+    @Test
+    void ecommerceSanitizeKeepsShopAndScrapeVerdict() {
+        Map<String, String> clean = SectorOnboarding.sanitize("ecommerce", Map.of(
+                "activationMode", "catalog",
+                "purchaseMode", "in_chat",
+                "shopIntegration", "shopify",
+                "scrapeVerdict", "riuscito",
+                "scrapeBooksFound", "24",
+                "isbnLookup", "yes"));
+        assertEquals("shopify", clean.get("shopIntegration"));
+        assertEquals("riuscito", clean.get("scrapeVerdict"));
+        assertEquals("24", clean.get("scrapeBooksFound"));
+        assertFalse(clean.containsKey("isbnLookup"));
     }
 
     @Test

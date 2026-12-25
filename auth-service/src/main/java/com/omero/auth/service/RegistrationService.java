@@ -38,6 +38,7 @@ public class RegistrationService {
     private final PasswordEncoder passwordEncoder;
     private final ChannelEntitlementClient entitlements;
     private final ContractAcceptanceService acceptance;
+    private final IntegrationRequestService integrations;
     private final int demoDays;
 
     public RegistrationService(
@@ -49,7 +50,7 @@ public class RegistrationService {
             ChannelEntitlementClient entitlements,
             ContractAcceptanceService acceptance) {
         this(userRepository, tenantRepository, resellerRepository, verticalRepository,
-                passwordEncoder, entitlements, 7, acceptance);
+                passwordEncoder, entitlements, 7, acceptance, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -61,7 +62,8 @@ public class RegistrationService {
             PasswordEncoder passwordEncoder,
             ChannelEntitlementClient entitlements,
             @Value("${billing.demo-days:7}") int demoDays,
-            ContractAcceptanceService acceptance) {
+            ContractAcceptanceService acceptance,
+            IntegrationRequestService integrations) {
         this.userRepository = userRepository;
         this.tenantRepository = tenantRepository;
         this.resellerRepository = resellerRepository;
@@ -69,6 +71,7 @@ public class RegistrationService {
         this.passwordEncoder = passwordEncoder;
         this.entitlements = entitlements;
         this.acceptance = acceptance;
+        this.integrations = integrations;
         this.demoDays = Math.max(1, demoDays);
     }
 
@@ -207,6 +210,7 @@ public class RegistrationService {
         if (openTrial) {
             entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
         }
+        enqueueShopIntegration(tenant, user, vertical, profile);
         return new Result(user, null);
     }
 
@@ -320,6 +324,20 @@ public class RegistrationService {
         if (openTrial) {
             entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
         }
+        enqueueShopIntegration(tenant, user, vertical, profile);
+    }
+
+    private void enqueueShopIntegration(Tenant tenant, User user, String vertical, java.util.Map<String, String> profile) {
+        if (integrations == null) {
+            return;
+        }
+        integrations.maybeFromSignup(
+                tenant.getId(),
+                user.getId(),
+                user.getEmail(),
+                tenant.getCompanyName(),
+                vertical,
+                profile);
     }
 
     @Transactional

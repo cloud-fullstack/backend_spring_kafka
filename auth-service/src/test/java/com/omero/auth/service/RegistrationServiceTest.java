@@ -39,6 +39,7 @@ class RegistrationServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock ChannelEntitlementClient entitlements;
     @Mock ContractAcceptanceService acceptance;
+    @Mock IntegrationRequestService integrations;
 
     RegistrationService service;
 
@@ -46,7 +47,7 @@ class RegistrationServiceTest {
     void setUp() {
         service = new RegistrationService(
                 userRepository, tenantRepository, resellerRepository, verticalRepository, passwordEncoder,
-                entitlements, acceptance);
+                entitlements, 7, acceptance, integrations);
         lenient().when(passwordEncoder.encode(any())).thenReturn("hashed");
         lenient().when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
@@ -508,6 +509,35 @@ class RegistrationServiceTest {
         verify(tenantRepository, never()).save(any());
         verify(acceptance, never()).record(any(), any(), any(), any(), any(), any());
         verify(entitlements, never()).startTrialConfig(any(), any());
+    }
+
+    @Test
+    void inChatKnownShopEnqueuesIntegrationAfterSave() {
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(verticalRepository.existsByCodeAndActiveTrue("ecommerce")).thenReturn(true);
+        RegisterRequest req = base();
+        req.setVertical("ecommerce");
+        req.setOnboardingProfile(java.util.Map.of(
+                "contractCountry", "IT",
+                "contractLanguage", "it",
+                "contractAccepted", "yes",
+                "contractVersion", "1.4",
+                "activationMode", "catalog",
+                "purchaseMode", "in_chat",
+                "shopIntegration", "shopify",
+                "productRange", "t1",
+                "scrapeVerdict", "riuscito"));
+        service.registerCustomer(req);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, String>> profile = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(integrations).maybeFromSignup(any(), any(), eq("doc@example.com"), eq("Studio"),
+                eq("ecommerce"), profile.capture());
+        assertEquals("in_chat", profile.getValue().get("purchaseMode"));
+        assertEquals("shopify", profile.getValue().get("shopIntegration"));
+        assertEquals("riuscito", profile.getValue().get("scrapeVerdict"));
+        ArgumentCaptor<Tenant> tenant = ArgumentCaptor.forClass(Tenant.class);
+        verify(tenantRepository).save(tenant.capture());
+        assertNotNull(tenant.getValue().getTrialStartedAt());
     }
 
     @Test
