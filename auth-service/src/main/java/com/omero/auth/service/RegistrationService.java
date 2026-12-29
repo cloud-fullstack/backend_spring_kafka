@@ -113,7 +113,8 @@ public class RegistrationService {
             String verticalRaw,
             String vertical,
             String country,
-            java.util.Map<String, String> profile) {}
+            java.util.Map<String, String> profile,
+            boolean signed) {}
 
     private SignupDraft contractAndProfile(RegisterRequest request) {
         if (!request.isDpaAccepted()) {
@@ -132,8 +133,13 @@ public class RegistrationService {
             throw new IllegalArgumentException("Invalid country");
         }
         java.util.Map<String, String> profile = SectorOnboarding.sanitize(vertical, request.getOnboardingProfile());
-        SectorOnboarding.requireAcceptedContract(profile);
-        acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        boolean signed = "yes".equals(profile.get("contractAccepted"));
+        if (signed) {
+            SectorOnboarding.requireAcceptedContract(profile);
+            acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        } else if (profile.get("contractCountry") == null || profile.get("contractLanguage") == null) {
+            throw new IllegalArgumentException("Invalid contract language");
+        }
         if (country.isBlank()) {
             country = profile.getOrDefault("contractCountry", "");
         }
@@ -141,7 +147,7 @@ public class RegistrationService {
             throw new IllegalArgumentException("Invalid country");
         }
         return new SignupDraft(
-                normalizeEmail(request.getEmail()), verticalRaw, vertical, country, profile);
+                normalizeEmail(request.getEmail()), verticalRaw, vertical, country, profile, signed);
     }
 
     private static void requirePlainPassword(RegisterRequest request) {
@@ -200,13 +206,15 @@ public class RegistrationService {
         user.setTenantAdmin(true);
         user = userRepository.save(user);
         userRepository.flush();
-        acceptance.record(
-                tenant.getId(),
-                user.getId(),
-                profile.get("contractLanguage"),
-                profile.get("contractCountry"),
-                "registration",
-                ev);
+        if (draft.signed()) {
+            acceptance.record(
+                    tenant.getId(),
+                    user.getId(),
+                    profile.get("contractLanguage"),
+                    profile.get("contractCountry"),
+                    "registration",
+                    ev);
+        }
         if (openTrial) {
             entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
         }
@@ -292,8 +300,13 @@ public class RegistrationService {
             throw new IllegalArgumentException("Invalid request");
         }
         java.util.Map<String, String> profile = SectorOnboarding.sanitize(vertical, onboardingProfile);
-        SectorOnboarding.requireAcceptedContract(profile);
-        acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        boolean signed = "yes".equals(profile.get("contractAccepted"));
+        if (signed) {
+            SectorOnboarding.requireAcceptedContract(profile);
+            acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        } else if (profile.get("contractCountry") == null || profile.get("contractLanguage") == null) {
+            throw new IllegalArgumentException("Invalid contract language");
+        }
         tenant.setVertical(vertical);
         tenant.setBusinessType(TenantVerticals.normalizeBusinessType(raw));
         if (companyName != null && !companyName.isBlank()) {
@@ -314,13 +327,15 @@ public class RegistrationService {
             startDemoClock(tenant);
         }
         tenantRepository.save(tenant);
-        acceptance.record(
-                tenant.getId(),
-                user.getId(),
-                profile.get("contractLanguage"),
-                profile.get("contractCountry"),
-                "social_signup",
-                ev);
+        if (signed) {
+            acceptance.record(
+                    tenant.getId(),
+                    user.getId(),
+                    profile.get("contractLanguage"),
+                    profile.get("contractCountry"),
+                    "social_signup",
+                    ev);
+        }
         if (openTrial) {
             entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
         }

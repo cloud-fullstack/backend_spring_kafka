@@ -30,7 +30,10 @@ public final class SectorOnboarding {
     private static final int MAX_VALUE = 400;
 
     /** Modalità di attivazione (contratto diretto): standard / integrazione / catalogo ed e-commerce. */
-    private static final List<String> MODE_FIELDS = List.of("activationMode", "integrationTarget", "purchaseMode");
+    private static final List<String> MODE_FIELDS = List.of(
+            "activationMode", "integrationTarget", "integrationJobs", "purchaseMode");
+    private static final Set<String> INTEGRATION_JOBS = Set.of(
+            "read", "search", "update", "insert", "sync", "unknown");
 
     private static List<String> withModes(String... base) {
         List<String> all = new java.util.ArrayList<>(List.of(base));
@@ -183,7 +186,8 @@ public final class SectorOnboarding {
 
     /**
      * Prova 7 giorni: integrazione mai. Catalogo (editoria e ecommerce) solo con
-     * sonda {@code riuscito}. Standard subito, senza scraping.
+     * sonda {@code riuscito}. Casa editrice: anche lo standard è lettura catalogo,
+     * stessa sonda. Altri settori: standard subito, senza scraping.
      */
     public static boolean shouldOpenTrial(String vertical, Map<String, String> profile) {
         String mode = profile == null ? "" : profile.getOrDefault("activationMode", "");
@@ -191,6 +195,9 @@ public final class SectorOnboarding {
             return false;
         }
         if ("catalog".equals(mode)) {
+            return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
+        }
+        if ("publishing".equals(vertical) && "standard".equals(mode)) {
             return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
         }
         return true;
@@ -232,8 +239,17 @@ public final class SectorOnboarding {
             if ("integrationTarget".equals(e.getKey()) && !INTEGRATION_TARGETS.contains(v)) {
                 throw new IllegalArgumentException("Invalid integration target");
             }
+            if ("integrationTarget".equals(e.getKey()) && "publishing".equals(vertical) && "calendar".equals(v)) {
+                throw new IllegalArgumentException("Invalid integration target");
+            }
             if ("shopIntegration".equals(e.getKey()) && !SHOP_INTEGRATIONS.contains(v.toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Invalid shop integration");
+            }
+            if ("integrationJobs".equals(e.getKey())) {
+                v = sanitizeJobs(v);
+                if (v.isEmpty()) {
+                    continue;
+                }
             }
             if (SIZE_FIELDS.contains(e.getKey()) && !SIZE_BANDS.contains(v.toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Invalid size band");
@@ -375,6 +391,20 @@ public final class SectorOnboarding {
                 || addr.isLinkLocalAddress()
                 || addr.isSiteLocalAddress()
                 || addr.isMulticastAddress();
+    }
+
+    /** Comma-separated job codes from the integration questionnaire. No credentials. */
+    static String sanitizeJobs(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (String part : raw.toLowerCase(Locale.ROOT).split("[,;\\s]+")) {
+            if (INTEGRATION_JOBS.contains(part)) {
+                out.add(part);
+            }
+        }
+        return String.join(",", out);
     }
 
     public static String sectorLabel(String vertical, Locale locale) {

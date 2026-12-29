@@ -34,4 +34,12 @@ class OtpEmailI18nTest {
         assertTrue(html.contains("https://telemaco.app"));
         assertEquals("Il tuo codice di verifica Telemaco", OtpEmailI18n.IT.subject());
     }
+
+    @Test
+    void signupPrefersContractLanguageOverCountry() {
+        assertEquals(OtpEmailI18n.DE, OtpEmailI18n.fromSignup("BE", "de"));
+        assertEquals(OtpEmailI18n.EN, OtpEmailI18n.fromSignup("IE", "en"));
+        assertEquals(OtpEmailI18n.FR, OtpEmailI18n.fromSignup("BE", "fr"));
+        assertEquals(OtpEmailI18n.FR, OtpEmailI18n.fromSignup("BE", null));
+    }
 }

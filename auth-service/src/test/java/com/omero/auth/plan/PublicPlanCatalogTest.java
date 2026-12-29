@@ -23,37 +23,41 @@ class PublicPlanCatalogTest {
         assertEquals(new BigDecimal("69.00"), row.get("price"));
         @SuppressWarnings("unchecked")
         Map<String, Object> feat = (Map<String, Object>) row.get("features");
-        assertEquals(6600, feat.get("messages_month"));
-        assertEquals(330, feat.get("voice_minutes"));
+        assertEquals(5000, feat.get("messages_month"));
+        assertEquals(180, feat.get("voice_minutes"));
+        assertEquals(360, feat.get("ai_processing_minutes"));
         assertEquals(true, feat.get("voice_replies"));
         assertEquals("available", feat.get("status"));
     }
 
     @Test
-    void platinumIsUnlimitedFairUse() {
+    void platinumHasExplicitCapsNotUnlimited() {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("code", "platinum");
         row.put("features", Map.of());
         PublicPlanCatalog.overlay(row, "medical");
         @SuppressWarnings("unchecked")
         Map<String, Object> feat = (Map<String, Object>) row.get("features");
-        assertEquals(-1, feat.get("messages_month"));
-        assertEquals(-1, feat.get("voice_minutes"));
-        assertEquals(0, feat.get("chat_conversations"));
+        assertEquals(25000, feat.get("messages_month"));
+        assertEquals(1800, feat.get("voice_minutes"));
+        assertEquals(2400, feat.get("ai_processing_minutes"));
+        assertEquals(7143, feat.get("chat_conversations"));
         assertEquals(true, feat.get("phone_coming_soon"));
     }
 
     @Test
-    void publishingKeepsSectorMessageCaps() {
+    void publishingUsesSameMonthlyQuotasAsDefault() {
         PublicPlanCatalog.Tier t = PublicPlanCatalog.tier("gold", "publishing");
-        assertEquals(28500, t.messagesMonth());
-        assertEquals(1000, t.voiceMinutes());
-        assertEquals(22000, PublicPlanCatalog.tier("gold", "vehicle_rental").messagesMonth());
+        assertEquals(12000, t.messagesMonth());
+        assertEquals(new java.math.BigDecimal("149.00"), t.monthlyEur());
+        assertEquals(600, t.voiceMinutes());
+        assertEquals(1200, t.aiProcessingMinutes());
+        assertEquals(12000, PublicPlanCatalog.tier("gold", "vehicle_rental").messagesMonth());
     }
 
     @Test
     void conversationCapFollowsPrezziEstimate() {
-        assertEquals(486, PublicPlanCatalog.conversationCap(1700));
+        assertEquals(429, PublicPlanCatalog.conversationCap(1500));
         assertEquals(0, PublicPlanCatalog.conversationCap(null));
         assertTrue(PublicPlanCatalog.isPublishing("casa-editrice"));
         assertEquals("publishing", PublicPlanCatalog.profileFor("casa_editrice"));
@@ -67,6 +71,7 @@ class PublicPlanCatalogTest {
         assertEquals(new BigDecimal("45.00"), silver.monthlyEur());
         assertEquals(5500, silver.messagesMonth());
         assertEquals(330, silver.voiceMinutes());
+        assertEquals(660, silver.aiProcessingMinutes());
         assertEquals(new BigDecimal("69.00"), PublicPlanCatalog.tier("silver", "ecommerce").monthlyEur());
     }
 
@@ -80,10 +85,10 @@ class PublicPlanCatalogTest {
     @Test
     void stringQuotaFailsLoudly() throws Exception {
         var plan = new ObjectMapper().readTree(
-                "{\"price\":29,\"messages\":\"1700\",\"voiceMinutes\":140}");
+                "{\"price\":29,\"messages\":\"1700\",\"voiceMinutes\":140,\"aiProcessingMinutes\":120}");
         assertThrows(IllegalStateException.class, () -> PublicPlanCatalog.requirePriced(plan, "default.bronze"));
         var ok = new ObjectMapper().readTree(
-                "{\"price\":349,\"messages\":null,\"voiceMinutes\":null}");
+                "{\"price\":349,\"messages\":null,\"voiceMinutes\":null,\"aiProcessingMinutes\":null}");
         PublicPlanCatalog.requirePriced(ok, "default.platinum");
     }
 }

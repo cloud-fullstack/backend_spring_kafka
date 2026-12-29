@@ -129,14 +129,21 @@ class SectorOnboardingTest {
                 SectorOnboarding.sanitize("publishing", Map.of("activationMode", "whatever")));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
                 SectorOnboarding.sanitize("ecommerce", Map.of("productRange", "huge")));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                SectorOnboarding.sanitize("publishing", Map.of("integrationTarget", "calendar")));
+        assertEquals("read,sync", SectorOnboarding.sanitize("publishing", Map.of(
+                "activationMode", "integration",
+                "integrationJobs", "read, secret, SYNC")).get("integrationJobs"));
     }
 
     @Test
     void catalogTrialNeedsSuccessfulProbeRegardlessOfVertical() {
-        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "standard")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "standard")));
         assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "standard")));
         assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "catalog")));
         assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "catalog")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
+                "activationMode", "standard", "scrapeVerdict", "riuscito")));
         assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
                 "activationMode", "catalog", "scrapeVerdict", "riuscito")));
         assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of(

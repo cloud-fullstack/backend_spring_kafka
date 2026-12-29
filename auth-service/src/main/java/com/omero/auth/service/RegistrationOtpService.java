@@ -154,7 +154,7 @@ public class RegistrationOtpService {
         }
         String code = String.format(Locale.ROOT, "%06d", RNG.nextInt(1_000_000));
         Instant expires = now.plus(ttl);
-        sendMail(email, code, request.getCountry(), expires);
+        sendMail(email, code, request.getCountry(), contractLang(request), expires);
         Pending p = new Pending(request, sha256(code), expires, now, 0);
         p.evidence = ev;
         putPending(email, p);
@@ -167,7 +167,7 @@ public class RegistrationOtpService {
             return;
         }
         try {
-            WelcomeEmailI18n i18n = WelcomeEmailI18n.fromCountry(request.getCountry());
+            WelcomeEmailI18n i18n = WelcomeEmailI18n.fromSignup(request.getCountry(), contractLang(request));
             String vertical = TenantVerticals.normalizeVertical(request.getVertical());
             String pricing = SectorWelcomeMail.html(
                     i18n, vertical, request.getOnboardingProfile(), frontendBaseUrl);
@@ -195,7 +195,14 @@ public class RegistrationOtpService {
         }
     }
 
-    private void sendMail(String to, String code, String country, Instant expires) {
+    private static String contractLang(RegisterRequest request) {
+        if (request == null || request.getOnboardingProfile() == null) {
+            return null;
+        }
+        return request.getOnboardingProfile().get("contractLanguage");
+    }
+
+    private void sendMail(String to, String code, String country, String contractLanguage, Instant expires) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (sender == null || mailFrom.isBlank() || smtpPassword.isBlank()) {
             log.warn(
@@ -205,7 +212,7 @@ public class RegistrationOtpService {
                     smtpPassword.isBlank());
             throw new IllegalStateException("Service unavailable");
         }
-        OtpEmailI18n i18n = OtpEmailI18n.fromCountry(country);
+        OtpEmailI18n i18n = OtpEmailI18n.fromSignup(country, contractLanguage);
         try {
             MimeMessage mime = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mime, StandardCharsets.UTF_8.name());

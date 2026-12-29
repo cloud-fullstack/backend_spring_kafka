@@ -104,6 +104,19 @@ class IntegrationRequestServiceTest {
     }
 
     @Test
+    void signupHookStoresIntegrationQuestionnaire() {
+        when(rows.existsByTenantIdAndKindAndPlatform(tenantId, "integration", "")).thenReturn(false);
+        when(rows.saveAndFlush(any(IntegrationRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(provider.getIfAvailable()).thenReturn(null);
+
+        service.maybeFromSignup(tenantId, userId, "a@b.c", "Ed", "publishing", Map.of(
+                "activationMode", "integration",
+                "integrationTarget", "erp",
+                "integrationJobs", "read,sync"));
+        verify(rows).saveAndFlush(any());
+    }
+
+    @Test
     void duplicateIsIdempotent() {
         when(users.findById(userId)).thenReturn(Optional.of(user));
         when(rows.existsByTenantIdAndKindAndPlatform(tenantId, "catalog_link", "")).thenReturn(true);

@@ -95,6 +95,25 @@ public enum OtpEmailI18n {
     }
 
     public static OtpEmailI18n fromCountry(String country) {
+        return fromSignup(country, null);
+    }
+
+    /** Lingua del contratto se è una delle 5 UI; altrimenti paese. */
+    public static OtpEmailI18n fromSignup(String country, String contractLanguage) {
+        if (contractLanguage != null && !contractLanguage.isBlank()) {
+            return switch (contractLanguage.trim().toLowerCase(Locale.ROOT)) {
+                case "it" -> IT;
+                case "fr" -> FR;
+                case "de" -> DE;
+                case "es" -> ES;
+                case "en" -> EN;
+                default -> fromCountryOnly(country);
+            };
+        }
+        return fromCountryOnly(country);
+    }
+
+    private static OtpEmailI18n fromCountryOnly(String country) {
         return switch (WelcomeEmailI18n.fromCountry(country)) {
             case IT -> IT;
             case FR -> FR;

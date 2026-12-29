@@ -14,8 +14,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Listino pubblico (pagina Prezzi): il piano è messaggi + minuti voce, non la dimensione.
- * Overlay su GET /api/billing/plans da {@code pricing.json}. Unlimited: messages/voice = -1.
+ * Listino pubblico (pagina Prezzi): il piano è messaggi + minuti voce + elaborazione AI, non la dimensione.
+ * Overlay su GET /api/billing/plans da {@code pricing.json}. Unlimited: messages/voice/AI = -1.
+ * {@code aiProcessingMinutes} è quota di listino (display); non è idle del widget.
  */
 public final class PublicPlanCatalog {
 
@@ -24,6 +25,7 @@ public final class PublicPlanCatalog {
             BigDecimal monthlyEur,
             Integer messagesMonth,
             Integer voiceMinutes,
+            Integer aiProcessingMinutes,
             boolean phoneComingSoon) {}
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -86,6 +88,7 @@ public final class PublicPlanCatalog {
         }
         requireIntOrNull(plan.get("messages"), where + ".messages");
         requireIntOrNull(plan.get("voiceMinutes"), where + ".voiceMinutes");
+        requireIntOrNull(plan.get("aiProcessingMinutes"), where + ".aiProcessingMinutes");
     }
 
     /** Number (integer ≥ 0) or JSON null (unlimited). Strings like "1700" fail — asInt() would silently become 0. */
@@ -151,6 +154,7 @@ public final class PublicPlanCatalog {
                     p.path("price").decimalValue().setScale(2),
                     intOrNull(p.get("messages")),
                     intOrNull(p.get("voiceMinutes")),
+                    intOrNull(p.get("aiProcessingMinutes")),
                     phoneSoon);
         }
         return out;
@@ -257,6 +261,11 @@ public final class PublicPlanCatalog {
             feat.put("voice_minutes", -1);
         } else {
             feat.put("voice_minutes", t.voiceMinutes());
+        }
+        if (t.aiProcessingMinutes() == null) {
+            feat.put("ai_processing_minutes", -1);
+        } else {
+            feat.put("ai_processing_minutes", t.aiProcessingMinutes());
         }
         feat.put("voice_replies", true);
         feat.put("text_chat", true);

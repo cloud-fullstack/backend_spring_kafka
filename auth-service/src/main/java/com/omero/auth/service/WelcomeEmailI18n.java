@@ -66,6 +66,24 @@ public enum WelcomeEmailI18n {
 
     /** ISO-3166 country from the register form. Null or unknown → EN. */
     public static WelcomeEmailI18n fromCountry(String country) {
+        return fromSignup(country, null);
+    }
+
+    public static WelcomeEmailI18n fromSignup(String country, String contractLanguage) {
+        if (contractLanguage != null && !contractLanguage.isBlank()) {
+            return switch (contractLanguage.trim().toLowerCase()) {
+                case "it" -> IT;
+                case "fr" -> FR;
+                case "de" -> DE;
+                case "es" -> ES;
+                case "en" -> EN;
+                default -> fromCountryOnly(country);
+            };
+        }
+        return fromCountryOnly(country);
+    }
+
+    private static WelcomeEmailI18n fromCountryOnly(String country) {
         if (country == null || country.isBlank()) {
             return EN;
         }

@@ -96,7 +96,27 @@ public class IntegrationRequestService {
             String company,
             String vertical,
             Map<String, String> profile) {
-        if (profile == null || !"in_chat".equalsIgnoreCase(profile.getOrDefault("purchaseMode", ""))) {
+        if (profile == null) {
+            return;
+        }
+        if ("integration".equalsIgnoreCase(profile.getOrDefault("activationMode", ""))) {
+            String target = target(profile.get("integrationTarget"));
+            if (target.isEmpty()) {
+                return;
+            }
+            String jobs = profile.getOrDefault("integrationJobs", "").trim();
+            String notes = jobs.isEmpty() ? "" : ("jobs=" + jobs);
+            try {
+                submit(
+                        tenantId, userId, email, company, vertical,
+                        "integration", "", target, notes, "signup",
+                        profile.get("catalogUrl"), false);
+            } catch (RuntimeException e) {
+                log.warn("signup integration request skipped: {}", e.getClass().getSimpleName());
+            }
+            return;
+        }
+        if (!"in_chat".equalsIgnoreCase(profile.getOrDefault("purchaseMode", ""))) {
             return;
         }
         String shop = shop(profile.get("shopIntegration"));

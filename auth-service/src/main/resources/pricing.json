@@ -1,31 +1,39 @@
 {
-  "version": "2026-12-20",
+  "version": "2026-12-29",
   "currency": "EUR",
-  "notes": "UNICA FONTE dei prezzi e dei limiti. null = illimitato (fair use). Java: null -> -1. Python: null -> 0. Non modificare le copie, solo questo file.",
+  "notes": "UNICA FONTE. Listino mensile unico (stessi canoni e quote per tutti i settori). null = illimitato (fair use). Java: null -> -1. Python: null -> 0. messages/voiceMinutes: enforcement esistente (voce: Redis, no hard block). aiProcessingMinutes: quota commerciale di display; NON è tempo di chat aperta né idle; NON è ancora misurata né applicata in backend (costi LLM: token/euro). useCaseMessagesPerConversation: solo stime conversazioni, non limiti di piano. Non modificare le copie, solo questo file.",
   "assumptions": {
     "messagesPerConversation": 3.5,
     "minutesPerConversation": 5,
     "workdayHours": 8,
-    "daysPerMonth": 30
+    "daysPerMonth": 30,
+    "useCaseMessagesPerConversation": {
+      "publishing": 7,
+      "hospitality_search": 10,
+      "hospitality_booking": 15,
+      "vehicle_rental": 13,
+      "ecommerce": 11
+    },
+    "aiProcessingMinutesDefinition": "Wall-clock of STT + LLM + TTS inference for a turn (not time the widget stays open or waits for the user). Display-only until a meter exists."
   },
   "plans": {
     "default": {
-      "bronze":   { "price": 29,  "messages": 1700,  "voiceMinutes": 140 },
-      "silver":   { "price": 69,  "messages": 6600,  "voiceMinutes": 330 },
-      "gold":     { "price": 149, "messages": 22000, "voiceMinutes": 1000 },
-      "platinum": { "price": 349, "messages": null,  "voiceMinutes": null }
+      "bronze":   { "price": 29,  "messages": 1500,  "voiceMinutes": 60,   "aiProcessingMinutes": 120 },
+      "silver":   { "price": 69,  "messages": 5000,  "voiceMinutes": 180,  "aiProcessingMinutes": 360 },
+      "gold":     { "price": 149, "messages": 12000, "voiceMinutes": 600,  "aiProcessingMinutes": 1200 },
+      "platinum": { "price": 349, "messages": 25000, "voiceMinutes": 1800, "aiProcessingMinutes": 2400 }
     },
     "publishing": {
-      "bronze":   { "price": 29,  "messages": 2200,  "voiceMinutes": 140 },
-      "silver":   { "price": 69,  "messages": 8600,  "voiceMinutes": 330 },
-      "gold":     { "price": 149, "messages": 28500, "voiceMinutes": 1000 },
-      "platinum": { "price": 349, "messages": null,  "voiceMinutes": null }
+      "bronze":   { "price": 29,  "messages": 1500,  "voiceMinutes": 60,   "aiProcessingMinutes": 120 },
+      "silver":   { "price": 69,  "messages": 5000,  "voiceMinutes": 180,  "aiProcessingMinutes": 360 },
+      "gold":     { "price": 149, "messages": 12000, "voiceMinutes": 600,  "aiProcessingMinutes": 1200 },
+      "platinum": { "price": 349, "messages": 25000, "voiceMinutes": 1800, "aiProcessingMinutes": 2400 }
     },
     "documents": {
-      "bronze":   { "price": 29,  "messages": 1100,  "voiceMinutes": 130 },
-      "silver":   { "price": 45,  "messages": 5500,  "voiceMinutes": 330 },
-      "gold":     { "price": 99,  "messages": 22000, "voiceMinutes": 1000 },
-      "platinum": { "price": 219, "messages": null,  "voiceMinutes": null }
+      "bronze":   { "price": 29,  "messages": 1100,  "voiceMinutes": 130,  "aiProcessingMinutes": 260 },
+      "silver":   { "price": 45,  "messages": 5500,  "voiceMinutes": 330,  "aiProcessingMinutes": 660 },
+      "gold":     { "price": 99,  "messages": 22000, "voiceMinutes": 1000, "aiProcessingMinutes": 2000 },
+      "platinum": { "price": 219, "messages": null,  "voiceMinutes": null, "aiProcessingMinutes": null }
     }
   },
   "sectorProfile": {
@@ -65,15 +73,15 @@
     "hospitality":    { "setup": [390, 690, 990, 1690],  "standard": [390, 490, 790, 1290],   "custom": [790, 990, 1590, 2590],   "cartPrice": null },
     "vehicle_rental": { "setup": [390, 690, 990, 1690],  "standard": [790, 1190, 1790, 2490], "custom": [1590, 2390, 3590, 4990], "cartPrice": null },
     "real_estate":    { "setup": [390, 690, 990, 1690],  "standard": [490, 690, 990, 1490],   "custom": [990, 1390, 1990, 2990],   "cartPrice": null },
-    "publishing":     { "setup": [490, 790, 1290, 1990], "standard": [490, 690, 990, 1490],   "custom": [990, 1390, 1990, 2990],   "cartPrice": 890 },
+    "publishing":     { "setup": [99, 249, 499, 1000],   "standard": [149, 399, 899, null],   "custom": [499, 899, 1800, 4000],   "cartPrice": 890 },
     "ecommerce":      { "setup": [490, 790, 1290, 1990], "standard": [590, 890, 1290, 1790],  "custom": [1190, 1790, 2590, 3590], "cartPrice": 890 },
     "documents":      { "setup": [390, 690, 990, 1690],  "standard": [490, 690, 990, null],   "custom": [990, 1390, 1990, 2990],   "cartPrice": null }
   },
   "marketReference": {
     "note": "Valori indicativi dei concorrenti, solo per il confronto in pagina. Non usare per fatturazione o limiti.",
-    "bronze":   { "price": 39,  "messages": 1500,  "voiceMinutes": 120 },
-    "silver":   { "price": 89,  "messages": 6000,  "voiceMinutes": 300 },
-    "gold":     { "price": 199, "messages": 20000, "voiceMinutes": 900 },
-    "platinum": { "price": 399, "messages": 50000, "voiceMinutes": 1800 }
+    "bronze":   { "price": 39,  "messages": 1350,  "voiceMinutes": 55,   "aiProcessingMinutes": 110 },
+    "silver":   { "price": 89,  "messages": 4500,  "voiceMinutes": 165,  "aiProcessingMinutes": 330 },
+    "gold":     { "price": 199, "messages": 10800, "voiceMinutes": 540,  "aiProcessingMinutes": 1080 },
+    "platinum": { "price": 399, "messages": 22000, "voiceMinutes": 1600, "aiProcessingMinutes": 3200 }
   }
 }
