@@ -250,11 +250,11 @@ public final class SectorOnboarding {
                 throw new IllegalArgumentException("Invalid purchase mode");
             }
             if ("integrationTarget".equals(e.getKey())) {
-                java.util.Set<String> allowed = new java.util.HashSet<>(INTEGRATION_TARGETS);
+                java.util.Set<String> okTargets = new java.util.HashSet<>(INTEGRATION_TARGETS);
                 if ("publishing".equals(vertical)) {
-                    allowed.remove("calendar");
+                    okTargets.remove("calendar");
                 }
-                v = sanitizeCsv(v, allowed);
+                v = sanitizeCsv(v, okTargets);
                 if (v.isEmpty()) {
                     throw new IllegalArgumentException("Invalid integration target");
                 }
