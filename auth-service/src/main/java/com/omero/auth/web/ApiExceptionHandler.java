@@ -118,6 +118,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                  "Invalid code",
                  "Too many attempts",
                  "Terms and conditions must be accepted",
+                 "DPA must be accepted",
                  "Partner not found",
                  "Partner program is not open",
                  "Contract template not available",

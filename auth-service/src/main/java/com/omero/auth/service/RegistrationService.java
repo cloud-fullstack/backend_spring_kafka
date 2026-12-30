@@ -117,8 +117,11 @@ public class RegistrationService {
             boolean signed) {}
 
     private SignupDraft contractAndProfile(RegisterRequest request) {
-        if (!request.isDpaAccepted()) {
+        if (!request.isTermsAccepted()) {
             throw new IllegalArgumentException("Terms and conditions must be accepted");
+        }
+        if (!request.isDpaAccepted()) {
+            throw new IllegalArgumentException("DPA must be accepted");
         }
         String verticalRaw = Optional.ofNullable(request.getVertical()).orElse("").trim();
         if (verticalRaw.isBlank()) {

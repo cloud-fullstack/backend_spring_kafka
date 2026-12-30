@@ -136,6 +136,30 @@ class SectorOnboardingTest {
         assertEquals("read,sync", SectorOnboarding.sanitize("publishing", Map.of(
                 "activationMode", "integration",
                 "integrationJobs", "read, secret, SYNC")).get("integrationJobs"));
+        Map<String, String> multi = SectorOnboarding.sanitize("publishing", Map.of(
+                "activationMode", "integration",
+                "integrationTarget", "crm,erp,other,calendar",
+                "integrationAccess", "api",
+                "shopHasApi", "unknown",
+                "shopChatJobs", "catalog,cart,password",
+                "bookshopPlatforms", "amazon,ibs",
+                "bookshopChatJobs", "show_books,purchase_links"));
+        assertEquals("crm,erp,other", multi.get("integrationTarget"));
+        assertEquals("api", multi.get("integrationAccess"));
+        assertEquals("unknown", multi.get("shopHasApi"));
+        assertEquals("catalog,cart", multi.get("shopChatJobs"));
+        assertEquals("amazon,ibs", multi.get("bookshopPlatforms"));
+        assertEquals("show_books,purchase_links", multi.get("bookshopChatJobs"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                SectorOnboarding.sanitize("publishing", Map.of("integrationAccess", "ssh")));
+        Map<String, String> robots = SectorOnboarding.sanitize("publishing", Map.of(
+                "scrapeVerdict", "fallito",
+                "scrapeReason", "robots_blocked",
+                "catalogVerifyStatus", "robots_blocked",
+                "onboardingStatus", "allowed_reprobe"));
+        assertEquals("robots_blocked", robots.get("catalogVerifyStatus"));
+        assertEquals("allowed_reprobe", robots.get("onboardingStatus"));
+        assertEquals("robots_blocked", robots.get("scrapeReason"));
     }
 
     @Test

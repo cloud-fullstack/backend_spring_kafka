@@ -57,6 +57,9 @@ public class RegisterRequest {
     private java.util.Map<String, String> onboardingProfile;
 
     @AssertTrue
+    private boolean termsAccepted;
+
+    @AssertTrue
     private boolean dpaAccepted;
 
     /** Cloudflare Turnstile token from the SPA. Optional until siteverify is wired. */

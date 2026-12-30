@@ -259,6 +259,7 @@ public class RegistrationOtpService {
                 .referralCode(src.getReferralCode())
                 .onboardingProfile(src.getOnboardingProfile())
                 .planIntent(src.getPlanIntent())
+                .termsAccepted(src.isTermsAccepted())
                 .dpaAccepted(src.isDpaAccepted())
                 .build();
     }

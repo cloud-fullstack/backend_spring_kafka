@@ -78,6 +78,7 @@ class RegistrationServiceTest {
                 .companyName("Studio")
                 .country("IT")
                 .onboardingProfile(itContract())
+                .termsAccepted(true)
                 .dpaAccepted(true)
                 .build();
     }

@@ -64,6 +64,7 @@ class RegistrationOtpServiceTest {
                 .confirmPassword("secret1")
                 .vertical("hospitality")
                 .country("IT")
+                .termsAccepted(true)
                 .dpaAccepted(true)
                 .build();
     }

@@ -56,7 +56,16 @@ public final class SectorOnboarding {
     private static final Set<String> ACTIVATION_MODES = Set.of("standard", "integration", "catalog");
     private static final Set<String> PURCHASE_MODES = Set.of("link", "in_chat");
     private static final Set<String> INTEGRATION_TARGETS =
-            Set.of("calendar", "crm", "products_db", "onprem_db", "erp", "proprietary_api");
+            Set.of("calendar", "crm", "products_db", "onprem_db", "erp", "proprietary_api", "other");
+    private static final Set<String> SHOP_CHAT_JOBS =
+            Set.of("catalog", "product_page", "cart", "stock_price", "orders");
+    private static final Set<String> BOOKSHOP_PLATFORMS =
+            Set.of("amazon", "ibs", "feltrinelli", "mondadori", "independent", "other");
+    private static final Set<String> BOOKSHOP_CHAT_JOBS =
+            Set.of("show_books", "redirect_shops", "purchase_links", "other");
+    private static final Set<String> INTEGRATION_ACCESS =
+            Set.of("api", "database", "files", "onprem_network", "unknown");
+    private static final Set<String> YES_NO_UNKNOWN = Set.of("yes", "no", "unknown");
     private static final Set<String> SHOP_INTEGRATIONS =
             Set.of("shopify", "woocommerce", "magento", "other", "none");
     private static final Set<String> SIZE_BANDS = Set.of(
@@ -68,7 +77,11 @@ public final class SectorOnboarding {
     private static final List<String> CATALOG_PROBE_FIELDS = List.of(
             "shopIntegration", "catalogUrl", "contactPhone",
             "scrapeVerdict", "scrapeJobId", "requestVariant",
-            "scrapeBooksFound", "scrapeBooksDeclared", "scrapeReason");
+            "scrapeBooksFound", "scrapeBooksDeclared", "scrapeReason",
+            "catalogVerifyStatus", "onboardingStatus",
+            "shopHasApi", "shopChatJobs",
+            "bookshopPlatforms", "bookshopLinks", "bookshopChatJobs",
+            "integrationAccess", "integrationSoftwareName", "integrationSiteUrl", "integrationNotes");
 
     private static List<String> withCatalogProbe(String... base) {
         List<String> all = new java.util.ArrayList<>(List.of(base));
@@ -236,25 +249,59 @@ public final class SectorOnboarding {
             if ("purchaseMode".equals(e.getKey()) && !PURCHASE_MODES.contains(v)) {
                 throw new IllegalArgumentException("Invalid purchase mode");
             }
-            if ("integrationTarget".equals(e.getKey()) && !INTEGRATION_TARGETS.contains(v)) {
-                throw new IllegalArgumentException("Invalid integration target");
-            }
-            if ("integrationTarget".equals(e.getKey()) && "publishing".equals(vertical) && "calendar".equals(v)) {
-                throw new IllegalArgumentException("Invalid integration target");
+            if ("integrationTarget".equals(e.getKey())) {
+                java.util.Set<String> allowed = new java.util.HashSet<>(INTEGRATION_TARGETS);
+                if ("publishing".equals(vertical)) {
+                    allowed.remove("calendar");
+                }
+                v = sanitizeCsv(v, allowed);
+                if (v.isEmpty()) {
+                    throw new IllegalArgumentException("Invalid integration target");
+                }
             }
             if ("shopIntegration".equals(e.getKey()) && !SHOP_INTEGRATIONS.contains(v.toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Invalid shop integration");
             }
             if ("integrationJobs".equals(e.getKey())) {
-                v = sanitizeJobs(v);
+                v = sanitizeCsv(v, INTEGRATION_JOBS);
                 if (v.isEmpty()) {
                     continue;
+                }
+            }
+            if ("shopChatJobs".equals(e.getKey())) {
+                v = sanitizeCsv(v, SHOP_CHAT_JOBS);
+                if (v.isEmpty()) {
+                    continue;
+                }
+            }
+            if ("bookshopPlatforms".equals(e.getKey())) {
+                v = sanitizeCsv(v, BOOKSHOP_PLATFORMS);
+                if (v.isEmpty()) {
+                    continue;
+                }
+            }
+            if ("bookshopChatJobs".equals(e.getKey())) {
+                v = sanitizeCsv(v, BOOKSHOP_CHAT_JOBS);
+                if (v.isEmpty()) {
+                    continue;
+                }
+            }
+            if ("shopHasApi".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+                if (!YES_NO_UNKNOWN.contains(v)) {
+                    throw new IllegalArgumentException("Invalid shop API flag");
+                }
+            }
+            if ("integrationAccess".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+                if (!INTEGRATION_ACCESS.contains(v)) {
+                    throw new IllegalArgumentException("Invalid integration access");
                 }
             }
             if (SIZE_FIELDS.contains(e.getKey()) && !SIZE_BANDS.contains(v.toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Invalid size band");
             }
-            if ("catalogUrl".equals(e.getKey())) {
+            if ("catalogUrl".equals(e.getKey()) || "integrationSiteUrl".equals(e.getKey())) {
                 v = normalizeCatalogUrl(v);
             }
             if ("scrapeVerdict".equals(e.getKey())) {
@@ -270,7 +317,19 @@ public final class SectorOnboarding {
             }
             if ("scrapeReason".equals(e.getKey())) {
                 v = v.toLowerCase(Locale.ROOT);
-                if (!Set.of("robots_blocked", "js_catalog", "no_books", "timeout", "unreachable").contains(v)) {
+                if (!Set.of("robots_blocked", "robots_unavailable", "js_catalog", "no_books", "not_books", "timeout", "unreachable").contains(v)) {
+                    continue;
+                }
+            }
+            if ("catalogVerifyStatus".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+                if (!Set.of("robots_blocked", "ok", "partial", "failed").contains(v)) {
+                    continue;
+                }
+            }
+            if ("onboardingStatus".equals(e.getKey())) {
+                v = v.toLowerCase(Locale.ROOT);
+                if (!Set.of("allowed_reprobe", "trial_ready").contains(v)) {
                     continue;
                 }
             }
@@ -395,12 +454,16 @@ public final class SectorOnboarding {
 
     /** Comma-separated job codes from the integration questionnaire. No credentials. */
     static String sanitizeJobs(String raw) {
+        return sanitizeCsv(raw, INTEGRATION_JOBS);
+    }
+
+    static String sanitizeCsv(String raw, Set<String> allowed) {
         if (raw == null || raw.isBlank()) {
             return "";
         }
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         for (String part : raw.toLowerCase(Locale.ROOT).split("[,;\\s]+")) {
-            if (INTEGRATION_JOBS.contains(part)) {
+            if (allowed.contains(part)) {
                 out.add(part);
             }
         }
