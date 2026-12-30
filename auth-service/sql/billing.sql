@@ -66,25 +66,26 @@ ALTER TABLE credit_purchases ADD COLUMN IF NOT EXISTS amount_total_cents BIGINT 
 
 ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS stripe_price_id VARCHAR(255);
 
--- Prezzi IVA esclusa. Gold/Platinum coming_soon: non si vendono (telefonia).
+-- Prezzi IVA esclusa in DB. Checkout = stripe_price_id (ancora 29/45/99/219) finché
+-- non si creano i Price 59/149/349 (sql/stripe_price_ids.sql). Non aprire le vendite prima.
 UPDATE subscription_plans SET price = 29.00, features = COALESCE(features, '{}'::jsonb) || '{
-  "status":"available","text_chat":true,"voice_replies":false,"analytics":false,"catalog":false,
-  "chat_conversations":300,"voip":false,"voice_minutes":0,"concurrent_calls":0,"phone_numbers":0,"extra_minute_cents":null
+  "status":"available","text_chat":true,"voice_replies":true,"analytics":false,"catalog":true,
+  "messages_month":1500,"chat_conversations":429,"voip":false,"voice_minutes":60,"concurrent_calls":0,"phone_numbers":0,"extra_minute_cents":null
 }'::jsonb WHERE code = 'bronze';
 
-UPDATE subscription_plans SET price = 45.00, features = COALESCE(features, '{}'::jsonb) || '{
+UPDATE subscription_plans SET price = 59.00, features = COALESCE(features, '{}'::jsonb) || '{
   "status":"available","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,
-  "chat_conversations":1000,"voip":false,"voice_minutes":0,"concurrent_calls":0,"phone_numbers":0,"extra_minute_cents":null
+  "messages_month":5000,"chat_conversations":1429,"voip":false,"voice_minutes":180,"concurrent_calls":0,"phone_numbers":0,"extra_minute_cents":null
 }'::jsonb WHERE code = 'silver';
 
-UPDATE subscription_plans SET price = 99.00, features = COALESCE(features, '{}'::jsonb) || '{
+UPDATE subscription_plans SET price = 149.00, features = COALESCE(features, '{}'::jsonb) || '{
   "status":"coming_soon","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,
-  "chat_conversations":1000,"voip":true,"voice_minutes":1000,"concurrent_calls":1,"phone_numbers":1,"extra_minute_cents":12
+  "messages_month":12000,"chat_conversations":3429,"voip":true,"voice_minutes":600,"concurrent_calls":1,"phone_numbers":1,"phone_coming_soon":true,"extra_minute_cents":12
 }'::jsonb WHERE code = 'gold';
 
-UPDATE subscription_plans SET price = 219.00, features = COALESCE(features, '{}'::jsonb) || '{
+UPDATE subscription_plans SET price = 349.00, features = COALESCE(features, '{}'::jsonb) || '{
   "status":"coming_soon","text_chat":true,"voice_replies":true,"analytics":true,"catalog":true,
-  "chat_conversations":1000,"voip":true,"voice_minutes":2500,"concurrent_calls":3,"phone_numbers":3,"extra_minute_cents":10
+  "messages_month":25000,"chat_conversations":7143,"voip":true,"voice_minutes":1800,"concurrent_calls":3,"phone_numbers":3,"phone_coming_soon":true,"extra_minute_cents":10
 }'::jsonb WHERE code = 'platinum';
 
 CREATE TABLE IF NOT EXISTS plan_waitlist (

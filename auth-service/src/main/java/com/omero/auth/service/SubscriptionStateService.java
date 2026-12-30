@@ -505,6 +505,22 @@ public class SubscriptionStateService {
         };
     }
 
+    private Optional<SubscriptionPlan> planByStripePrice(String priceId) {
+        if (priceId == null || priceId.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<SubscriptionPlan> hit = plans.findByStripePriceId(priceId);
+        if (hit.isPresent()) {
+            return hit;
+        }
+        for (SubscriptionPlan row : plans.findAll()) {
+            if (row.matchesStripePriceId(priceId)) {
+                return Optional.of(row);
+            }
+        }
+        return Optional.empty();
+    }
+
     private Lines fromPriceNodes(JsonNode items) {
         String plan = null;
         Set<String> addons = new LinkedHashSet<>();
@@ -516,7 +532,7 @@ public class SubscriptionStateService {
             if (priceId.isBlank()) {
                 continue;
             }
-            Optional<SubscriptionPlan> p = plans.findByStripePriceId(priceId);
+            Optional<SubscriptionPlan> p = planByStripePrice(priceId);
             if (p.isEmpty()) {
                 continue;
             }

@@ -93,6 +93,25 @@ class SubscriptionStateServiceTest {
     }
 
     @Test
+    void webhookResolvesArchivedStripePriceIdFromLegacyFeatures() throws Exception {
+        User user = user("silver");
+        Tenant tenant = tenant("active");
+        stubUser(user, tenant);
+        SubscriptionPlan silver = plan("silver", false);
+        silver.setStripePriceId("price_new_silver");
+        silver.setFeatures(Map.of("status", "available", "stripe_price_ids_legacy", List.of("price_old_silver")));
+        when(plans.findByStripePriceId("price_old_silver")).thenReturn(Optional.empty());
+        when(plans.findAll()).thenReturn(List.of(silver));
+
+        svc.applyStripeObject(mapper.readTree(subJson(
+                "sub_legacy", "active", "bronze", "price_old_silver", 1_700_000_000L, null)),
+                OffsetDateTime.parse("2026-12-30T10:00:00Z"), false);
+
+        assertEquals("silver", user.getPlanId());
+        assertEquals("active", tenant.getStatus());
+    }
+
+    @Test
     void pastDueKeepsTenantActive() throws Exception {
         User user = user("bronze");
         Tenant tenant = tenant("active");

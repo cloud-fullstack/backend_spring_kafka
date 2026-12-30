@@ -123,6 +123,8 @@ public class StripeCheckoutService {
             form.add("line_items[" + i + "][price]", addon.getStripePriceId());
             i++;
         }
+        // Dashboard decide i metodi (carta, Link, PayPal se attivo). Non aggiungere
+        // payment_method_types=["card"]: PayPal sparirebbe anche con PayPal on in Dashboard.
         form.add("managed_payments[enabled]", "true");
         return postCheckout(form);
     }

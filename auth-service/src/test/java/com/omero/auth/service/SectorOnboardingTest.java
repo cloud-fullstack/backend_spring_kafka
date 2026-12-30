@@ -36,8 +36,10 @@ class SectorOnboardingTest {
                 "catalogTitles", "lt100",
                 "shopIntegration", "shopify",
                 "catalogUrl", "https://editore.example/catalogo",
+                "contactPhone", "+39 333 1234567",
                 "isbnLookup", "yes"));
         assertTrue(json.contains("catalogUrl"));
+        assertTrue(json.contains("contactPhone"));
         assertTrue(!json.contains("isbnLookup"));
         assertTrue(json.contains("https://"));
         String prefixed = SectorOnboarding.toJson("publishing", Map.of(

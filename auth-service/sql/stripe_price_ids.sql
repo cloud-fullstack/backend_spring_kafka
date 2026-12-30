@@ -3,18 +3,44 @@
 -- gli ID reali da Stripe Dashboard → Products → Prices (price_...).
 -- Non sostituire price_XXXXX con placeholder: checkout e unique index fallirebbero.
 --
--- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX' WHERE code = 'bronze';
--- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX' WHERE code = 'silver';
--- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX' WHERE code = 'gold';
--- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX' WHERE code = 'platinum';
+-- Oggi: UNA riga per code (bronze/silver/gold/platinum), stripe_price_id UNIQUE.
+-- Non c'è coppia (profilo, piano). Documenti è comingSoon: non toccare 45/99/219
+-- finché non esistono codici separati (es. documents_silver).
 --
--- -- Attiva gold e platinum per il checkout
+-- DB (2026-12-30): price + quote già 29/59/149/349. stripe_price_id ancora
+-- 29/45/99/219. Pagina e overlay mostrano il listino nuovo; il checkout addebita
+-- i Price vecchi. Non aprire le vendite prima di questo file.
+-- Bronze 29 resta. Creare Silver 59, Gold 149, Platinum 349.
+--
+-- Ordine per ambiente (test, poi live):
+-- 1. Crea 3 Price mensili EUR (Silver 59, Gold 149, Platinum 349), stesso tax
+--    behavior dei vecchi, Default sul Product.
+-- 2. Copia i Price 45/99/219 in features.stripe_price_ids_legacy (stessa riga),
+--    poi UPDATE stripe_price_id ai nuovi. Il webhook risolve ancora i vecchi ID.
+-- 3. Archivia i vecchi Price Stripe solo DOPO l'UPDATE.
+-- 4. Gli abbonati restano sul vecchio Price finché non li migri con preavviso.
+-- 5. Poi pricing.json / ConfigMap. Non invertire Stripe ↔ DB.
+--
+-- -- Prima di cambiare stripe_price_id (incollare gli ID VECCHI 45/99/219):
+-- UPDATE subscription_plans SET features = jsonb_set(
+--   COALESCE(features, '{}'::jsonb), '{stripe_price_ids_legacy}',
+--   to_jsonb(ARRAY[stripe_price_id]::text[]), true)
+-- WHERE code IN ('silver','gold','platinum')
+--   AND stripe_price_id IS NOT NULL AND stripe_price_id <> '';
+--
+-- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX', price = 59.00 WHERE code = 'silver';
+-- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX', price = 149.00 WHERE code = 'gold';
+-- UPDATE subscription_plans SET stripe_price_id = 'price_XXXXX', price = 349.00 WHERE code = 'platinum';
+-- -- bronze: lasciare stripe_price_id e 29.00
+--
+-- -- Attiva gold e platinum per il checkout (dopo i Price 149/349 in DB)
 -- UPDATE subscription_plans
 -- SET features = jsonb_set(features, '{status}', '"available"')
 -- WHERE code IN ('gold','platinum');
 --
 -- -- Verifica
--- SELECT code, stripe_price_id, features->>'status' as status
+-- SELECT code, price, stripe_price_id, features->>'status' as status,
+--        features->'stripe_price_ids_legacy' as legacy
 -- FROM subscription_plans
 -- ORDER BY sort_order;
 --

@@ -1,7 +1,7 @@
 {
-  "version": "2026-12-29",
+  "version": "2026-12-30",
   "currency": "EUR",
-  "notes": "UNICA FONTE. Listino mensile unico (stessi canoni e quote per tutti i settori). null = illimitato (fair use). Java: null -> -1. Python: null -> 0. messages/voiceMinutes: enforcement esistente (voce: Redis, no hard block). aiProcessingMinutes: quota commerciale di display; NON è tempo di chat aperta né idle; NON è ancora misurata né applicata in backend (costi LLM: token/euro). useCaseMessagesPerConversation: solo stime conversazioni, non limiti di piano. Non modificare le copie, solo questo file.",
+  "notes": "UNICA FONTE. Listino mensile unico (stessi canoni e quote per tutti i settori). null = illimitato (fair use). Java: null -> -1. Python: null -> 0. messages/voiceMinutes: enforcement esistente (voce: Redis, no hard block). aiProcessingMinutes solo monitoraggio interno, non mostrato in pagina; il budget AI in euro vive in config backend privata. useCaseMessagesPerConversation: solo stime conversazioni, non limiti di piano. Non modificare le copie, solo questo file.",
   "assumptions": {
     "messagesPerConversation": 3.5,
     "minutesPerConversation": 5,
@@ -14,18 +14,18 @@
       "vehicle_rental": 13,
       "ecommerce": 11
     },
-    "aiProcessingMinutesDefinition": "Wall-clock of STT + LLM + TTS inference for a turn (not time the widget stays open or waits for the user). Display-only until a meter exists."
+    "aiProcessingMinutesDefinition": "Wall-clock of STT + LLM + TTS inference for a turn (not idle widget time). Internal meter only; not shown on the public pricing page (aiBudget.showMinutesInPublicPage). Euro budget lives in private backend config."
   },
   "plans": {
     "default": {
       "bronze":   { "price": 29,  "messages": 1500,  "voiceMinutes": 60,   "aiProcessingMinutes": 120 },
-      "silver":   { "price": 69,  "messages": 5000,  "voiceMinutes": 180,  "aiProcessingMinutes": 360 },
+      "silver":   { "price": 59,  "messages": 5000,  "voiceMinutes": 180,  "aiProcessingMinutes": 360 },
       "gold":     { "price": 149, "messages": 12000, "voiceMinutes": 600,  "aiProcessingMinutes": 1200 },
       "platinum": { "price": 349, "messages": 25000, "voiceMinutes": 1800, "aiProcessingMinutes": 2400 }
     },
     "publishing": {
       "bronze":   { "price": 29,  "messages": 1500,  "voiceMinutes": 60,   "aiProcessingMinutes": 120 },
-      "silver":   { "price": 69,  "messages": 5000,  "voiceMinutes": 180,  "aiProcessingMinutes": 360 },
+      "silver":   { "price": 59,  "messages": 5000,  "voiceMinutes": 180,  "aiProcessingMinutes": 360 },
       "gold":     { "price": 149, "messages": 12000, "voiceMinutes": 600,  "aiProcessingMinutes": 1200 },
       "platinum": { "price": 349, "messages": 25000, "voiceMinutes": 1800, "aiProcessingMinutes": 2400 }
     },
@@ -57,6 +57,11 @@
   "phoneCallSoon": ["gold", "platinum"],
   "catalog": {
     "demoProductLimit": 200
+  },
+  "aiBudget": {
+    "showMinutesInPublicPage": false,
+    "alertThresholds": [0.8, 1.0],
+    "creditAddOn": []
   },
   "partner": {
     "notes": "null nelle rates = non deliberato (non è 0%). TELEM = cliente già di Telemaco. AGENCY = trovato dal partner. saas 0 = canone a Telemaco.",

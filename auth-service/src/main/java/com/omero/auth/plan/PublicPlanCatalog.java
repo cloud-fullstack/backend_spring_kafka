@@ -14,9 +14,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Listino pubblico (pagina Prezzi): il piano è messaggi + minuti voce + elaborazione AI, non la dimensione.
- * Overlay su GET /api/billing/plans da {@code pricing.json}. Unlimited: messages/voice/AI = -1.
- * {@code aiProcessingMinutes} è quota di listino (display); non è idle del widget.
+ * Overlay GET /api/billing/plans: messaggi e minuti voce. aiProcessingMinutes
+ * resta nel JSON per validazione interna; non va nelle features pubbliche.
  */
 public final class PublicPlanCatalog {
 
@@ -261,11 +260,6 @@ public final class PublicPlanCatalog {
             feat.put("voice_minutes", -1);
         } else {
             feat.put("voice_minutes", t.voiceMinutes());
-        }
-        if (t.aiProcessingMinutes() == null) {
-            feat.put("ai_processing_minutes", -1);
-        } else {
-            feat.put("ai_processing_minutes", t.aiProcessingMinutes());
         }
         feat.put("voice_replies", true);
         feat.put("text_chat", true);

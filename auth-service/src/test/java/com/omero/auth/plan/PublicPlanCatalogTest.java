@@ -14,18 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PublicPlanCatalogTest {
 
     @Test
-    void overlayUsesMessagesNotSizeAndKeepsSilverAt69() {
+    void overlayUsesMessagesNotSizeAndKeepsSilverAt59() {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("code", "silver");
         row.put("price", new BigDecimal("45.00"));
         row.put("features", Map.of("chat_conversations", 1000, "voice_minutes", 0));
         PublicPlanCatalog.overlay(row, "ecommerce");
-        assertEquals(new BigDecimal("69.00"), row.get("price"));
+        assertEquals(new BigDecimal("59.00"), row.get("price"));
         @SuppressWarnings("unchecked")
         Map<String, Object> feat = (Map<String, Object>) row.get("features");
         assertEquals(5000, feat.get("messages_month"));
         assertEquals(180, feat.get("voice_minutes"));
-        assertEquals(360, feat.get("ai_processing_minutes"));
+        assertTrue(!feat.containsKey("ai_processing_minutes"));
         assertEquals(true, feat.get("voice_replies"));
         assertEquals("available", feat.get("status"));
     }
@@ -40,7 +40,7 @@ class PublicPlanCatalogTest {
         Map<String, Object> feat = (Map<String, Object>) row.get("features");
         assertEquals(25000, feat.get("messages_month"));
         assertEquals(1800, feat.get("voice_minutes"));
-        assertEquals(2400, feat.get("ai_processing_minutes"));
+        assertTrue(!feat.containsKey("ai_processing_minutes"));
         assertEquals(7143, feat.get("chat_conversations"));
         assertEquals(true, feat.get("phone_coming_soon"));
     }
@@ -62,7 +62,7 @@ class PublicPlanCatalogTest {
         assertTrue(PublicPlanCatalog.isPublishing("casa-editrice"));
         assertEquals("publishing", PublicPlanCatalog.profileFor("casa_editrice"));
         assertEquals("default", PublicPlanCatalog.profileFor("legal"));
-        assertEquals(new BigDecimal("69.00"), PublicPlanCatalog.tier("silver", "legal").monthlyEur());
+        assertEquals(new BigDecimal("59.00"), PublicPlanCatalog.tier("silver", "legal").monthlyEur());
     }
 
     @Test
@@ -72,7 +72,7 @@ class PublicPlanCatalogTest {
         assertEquals(5500, silver.messagesMonth());
         assertEquals(330, silver.voiceMinutes());
         assertEquals(660, silver.aiProcessingMinutes());
-        assertEquals(new BigDecimal("69.00"), PublicPlanCatalog.tier("silver", "ecommerce").monthlyEur());
+        assertEquals(new BigDecimal("59.00"), PublicPlanCatalog.tier("silver", "ecommerce").monthlyEur());
     }
 
     @Test

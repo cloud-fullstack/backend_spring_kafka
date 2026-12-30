@@ -63,6 +63,29 @@ public class SubscriptionPlan {
         return "one_off".equalsIgnoreCase(features.get("billing").toString());
     }
 
+    /** Price ID attuale o quelli in features.stripe_price_ids_legacy (abbonati pre-listino). */
+    public boolean matchesStripePriceId(String priceId) {
+        if (priceId == null || priceId.isBlank()) {
+            return false;
+        }
+        if (priceId.equals(stripePriceId)) {
+            return true;
+        }
+        if (features == null) {
+            return false;
+        }
+        Object raw = features.get("stripe_price_ids_legacy");
+        if (!(raw instanceof java.util.Collection<?> col)) {
+            return false;
+        }
+        for (Object o : col) {
+            if (o != null && priceId.equals(o.toString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public java.util.List<String> requirementCodes() {
         if (features == null || features.get("requires") == null) {
             return java.util.List.of();

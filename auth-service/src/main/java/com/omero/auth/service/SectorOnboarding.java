@@ -16,7 +16,7 @@ import java.util.Set;
 
 /**
  * Pre-contract list (Demo / Pro / one-off integrations) and sector fields at signup.
- * Public monthly prices: PublicPlanCatalog (29/69/149/349, messages+voice). Size bands
+ * Public monthly prices: PublicPlanCatalog (29/59/149/349, messages+voice). Size bands
  * are one-off only. Stripe {@code stripe_price_id} is the charge until new Prices exist.
  */
 public final class SectorOnboarding {
@@ -66,7 +66,7 @@ public final class SectorOnboarding {
 
     /** Esiti sonda + shop: publishing e ecommerce in modalità catalogo. */
     private static final List<String> CATALOG_PROBE_FIELDS = List.of(
-            "shopIntegration", "catalogUrl",
+            "shopIntegration", "catalogUrl", "contactPhone",
             "scrapeVerdict", "scrapeJobId", "requestVariant",
             "scrapeBooksFound", "scrapeBooksDeclared", "scrapeReason");
 
