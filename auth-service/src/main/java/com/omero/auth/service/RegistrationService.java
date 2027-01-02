@@ -12,6 +12,7 @@ import com.omero.auth.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,7 +84,12 @@ public class RegistrationService {
      * mancante o non pubblicato prima dell'invio dell'email.
      */
     public void preflight(RegisterRequest request) {
-        contractAndProfile(request);
+        SignupDraft draft = contractAndProfile(request);
+        boolean ok = catalogVerified(draft.vertical(), draft.profile());
+        if (SectorOnboarding.catalogProbeRequired(draft.vertical(), draft.profile()) && !ok) {
+            throw new IllegalArgumentException("Repeat catalog test");
+        }
+        stampCatalogVerdict(request, draft.vertical(), draft.profile(), ok);
     }
 
     @Transactional
@@ -94,18 +100,24 @@ public class RegistrationService {
     @Transactional
     public Result registerCustomer(RegisterRequest request, ContractAcceptanceService.Evidence ev) {
         requirePlainPassword(request);
-        return persistCustomer(request, ev, passwordEncoder.encode(request.getPassword()));
+        return persistCustomer(request, ev, passwordEncoder.encode(request.getPassword()), null);
     }
 
     /** Solo da {@link RegistrationOtpService}: password e confirmPassword sono già BCrypt. */
     @Transactional
     public Result registerCustomerWithHash(RegisterRequest request, ContractAcceptanceService.Evidence ev) {
+        return registerCustomerWithHash(request, ev, null);
+    }
+
+    @Transactional
+    public Result registerCustomerWithHash(
+            RegisterRequest request, ContractAcceptanceService.Evidence ev, Boolean catalogOk) {
         String hash = request.getPassword();
         if (hash == null || !hash.startsWith("$2") || hash.length() < 60
                 || !hash.equals(request.getConfirmPassword())) {
             throw new IllegalArgumentException("Invalid request");
         }
-        return persistCustomer(request, ev, hash);
+        return persistCustomer(request, ev, hash, catalogOk);
     }
 
     private record SignupDraft(
@@ -136,13 +148,9 @@ public class RegistrationService {
             throw new IllegalArgumentException("Invalid country");
         }
         java.util.Map<String, String> profile = SectorOnboarding.sanitize(vertical, request.getOnboardingProfile());
-        boolean signed = "yes".equals(profile.get("contractAccepted"));
-        if (signed) {
-            SectorOnboarding.requireAcceptedContract(profile);
-            acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
-        } else if (profile.get("contractCountry") == null || profile.get("contractLanguage") == null) {
-            throw new IllegalArgumentException("Invalid contract language");
-        }
+        SectorOnboarding.requireAcceptedContract(profile);
+        acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        boolean signed = true;
         if (country.isBlank()) {
             country = profile.getOrDefault("contractCountry", "");
         }
@@ -163,7 +171,10 @@ public class RegistrationService {
     }
 
     private Result persistCustomer(
-            RegisterRequest request, ContractAcceptanceService.Evidence ev, String passwordHash) {
+            RegisterRequest request,
+            ContractAcceptanceService.Evidence ev,
+            String passwordHash,
+            Boolean catalogOkOverride) {
         SignupDraft draft = contractAndProfile(request);
         if (userRepository.existsByEmailIgnoreCase(draft.email())) {
             throw new IllegalArgumentException("Email already registered");
@@ -184,31 +195,42 @@ public class RegistrationService {
         tenant.setVatNumber(request.getVatNumber());
         tenant.setBookingNotificationEmail(
                 resolveBookingNotificationEmail(email, request.getBookingNotificationEmail()));
+        tenant.setContractLanguage(profile.get("contractLanguage"));
+        boolean catalogOk = catalogOkOverride != null
+                ? catalogOkOverride
+                : catalogVerified(vertical, profile);
+        if (SectorOnboarding.catalogProbeRequired(vertical, profile) && !catalogOk) {
+            throw new IllegalArgumentException("Repeat catalog test");
+        }
+        stampProfileVerdict(profile, vertical, catalogOk);
         tenant.setOnboardingProfile(SectorOnboarding.withPlanIntent(
                 SectorOnboarding.toJson(vertical, profile),
                 request.getPlanIntent()));
-        tenant.setContractLanguage(profile.get("contractLanguage"));
-        boolean openTrial = SectorOnboarding.shouldOpenTrial(vertical, profile);
+        boolean openTrial = SectorOnboarding.shouldOpenTrial(vertical, profile, catalogOk);
         if (openTrial) {
             startDemoClock(tenant);
         }
         attributeReseller(tenant, request.getReferralCode());
-        tenant = tenantRepository.save(tenant);
-        tenantRepository.flush();
-
-        User user = new User();
-        user.setEmail(email);
-        user.setPasswordHash(passwordHash);
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
-        user.setPlanId("demo");
-        user.setTenantId(tenant.getId());
-        user.setBusinessName(request.getCompanyName());
-        user.setActive(true);
-        user.setReseller(false);
-        user.setTenantAdmin(true);
-        user = userRepository.save(user);
-        userRepository.flush();
+        User user;
+        try {
+            tenant = tenantRepository.save(tenant);
+            tenantRepository.flush();
+            user = new User();
+            user.setEmail(email);
+            user.setPasswordHash(passwordHash);
+            user.setFirstName(request.getFirstName());
+            user.setLastName(request.getLastName());
+            user.setPlanId("demo");
+            user.setTenantId(tenant.getId());
+            user.setBusinessName(request.getCompanyName());
+            user.setActive(true);
+            user.setReseller(false);
+            user.setTenantAdmin(true);
+            user = userRepository.save(user);
+            userRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalArgumentException("Email already registered");
+        }
         if (draft.signed()) {
             acceptance.record(
                     tenant.getId(),
@@ -219,7 +241,7 @@ public class RegistrationService {
                     ev);
         }
         if (openTrial) {
-            entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
+            scheduleTrialConfig(tenant.getId(), tenant.getBusinessType());
         }
         enqueueShopIntegration(tenant, user, vertical, profile);
         return new Result(user, null);
@@ -303,13 +325,13 @@ public class RegistrationService {
             throw new IllegalArgumentException("Invalid request");
         }
         java.util.Map<String, String> profile = SectorOnboarding.sanitize(vertical, onboardingProfile);
-        boolean signed = "yes".equals(profile.get("contractAccepted"));
-        if (signed) {
-            SectorOnboarding.requireAcceptedContract(profile);
-            acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
-        } else if (profile.get("contractCountry") == null || profile.get("contractLanguage") == null) {
-            throw new IllegalArgumentException("Invalid contract language");
+        SectorOnboarding.requireAcceptedContract(profile);
+        acceptance.requirePublished(profile.get("contractLanguage"), profile.get("contractCountry"));
+        boolean catalogOk = catalogVerified(vertical, profile);
+        if (SectorOnboarding.catalogProbeRequired(vertical, profile) && !catalogOk) {
+            throw new IllegalArgumentException("Repeat catalog test");
         }
+        stampProfileVerdict(profile, vertical, catalogOk);
         tenant.setVertical(vertical);
         tenant.setBusinessType(TenantVerticals.normalizeBusinessType(raw));
         if (companyName != null && !companyName.isBlank()) {
@@ -325,24 +347,52 @@ public class RegistrationService {
         tenant.setOnboardingProfile(SectorOnboarding.toJson(vertical, profile));
         tenant.setCountry(profile.get("contractCountry"));
         tenant.setContractLanguage(profile.get("contractLanguage"));
-        boolean openTrial = SectorOnboarding.shouldOpenTrial(vertical, profile);
+        boolean openTrial = SectorOnboarding.shouldOpenTrial(vertical, profile, catalogOk);
         if (openTrial) {
             startDemoClock(tenant);
         }
         tenantRepository.save(tenant);
-        if (signed) {
-            acceptance.record(
-                    tenant.getId(),
-                    user.getId(),
-                    profile.get("contractLanguage"),
-                    profile.get("contractCountry"),
-                    "social_signup",
-                    ev);
-        }
+        acceptance.record(
+                tenant.getId(),
+                user.getId(),
+                profile.get("contractLanguage"),
+                profile.get("contractCountry"),
+                "social_signup",
+                ev);
         if (openTrial) {
-            entitlements.startTrialConfig(tenant.getId(), tenant.getBusinessType());
+            scheduleTrialConfig(tenant.getId(), tenant.getBusinessType());
         }
         enqueueShopIntegration(tenant, user, vertical, profile);
+    }
+
+    boolean catalogVerified(String vertical, java.util.Map<String, String> profile) {
+        if (!SectorOnboarding.catalogProbeRequired(vertical, profile)) {
+            return true;
+        }
+        return entitlements.catalogProbeSucceeded(
+                profile.get("scrapeJobId"), profile.get("catalogUrl"));
+    }
+
+    private static void stampCatalogVerdict(
+            RegisterRequest request, String vertical, java.util.Map<String, String> profile, boolean ok) {
+        if (request.getOnboardingProfile() == null) {
+            return;
+        }
+        if (SectorOnboarding.catalogProbeRequired(vertical, profile)) {
+            request.getOnboardingProfile().put("scrapeVerdict", ok ? "riuscito" : "fallito");
+        }
+    }
+
+    private static void stampProfileVerdict(
+            java.util.Map<String, String> profile, String vertical, boolean ok) {
+        if (SectorOnboarding.catalogProbeRequired(vertical, profile)) {
+            profile.put("scrapeVerdict", ok ? "riuscito" : "fallito");
+        }
+    }
+
+    /** LLM HTTP after DB commit so a remote error does not roll back the tenant. */
+    private void scheduleTrialConfig(java.util.UUID tenantId, String businessType) {
+        entitlements.startTrialConfig(tenantId, businessType);
     }
 
     private void enqueueShopIntegration(Tenant tenant, User user, String vertical, java.util.Map<String, String> profile) {
@@ -407,6 +457,8 @@ public class RegistrationService {
         OffsetDateTime start = OffsetDateTime.now();
         tenant.setTrialStartedAt(start);
         tenant.setTrialDays(demoDays);
+        tenant.setTrialConfigPending(true);
+        tenant.setTrialConfigAttempts(0);
         tenant.setTrialReminder3dAt(start.plusDays(Math.max(1, demoDays - 3)));
         tenant.setTrialReminder1dAt(start.plusDays(Math.max(1, demoDays - 1)));
         tenant.setTrialReminder0dAt(start.plusDays(demoDays));

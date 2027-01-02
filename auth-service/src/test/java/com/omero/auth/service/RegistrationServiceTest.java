@@ -59,6 +59,7 @@ class RegistrationServiceTest {
             t.setId(UUID.randomUUID());
             return t;
         });
+        lenient().when(entitlements.catalogProbeSucceeded(any(), any())).thenReturn(false);
     }
 
     private static java.util.Map<String, String> itContract() {
@@ -139,11 +140,10 @@ class RegistrationServiceTest {
                 "activationMode", "catalog",
                 "purchaseMode", "link",
                 "catalogTitles", "t1"));
-        service.registerCustomer(req);
-        ArgumentCaptor<Tenant> cap = ArgumentCaptor.forClass(Tenant.class);
-        verify(tenantRepository).save(cap.capture());
-        assertNull(cap.getValue().getTrialStartedAt());
-        verify(entitlements, never()).startTrialConfig(any(), any());
+        IllegalArgumentException missing = assertThrows(
+                IllegalArgumentException.class, () -> service.registerCustomer(req));
+        assertEquals("Repeat catalog test", missing.getMessage());
+        verify(tenantRepository, never()).save(any());
 
         req.setOnboardingProfile(java.util.Map.of(
                 "contractCountry", "IT",
@@ -154,10 +154,48 @@ class RegistrationServiceTest {
                 "purchaseMode", "link",
                 "catalogTitles", "t1",
                 "scrapeVerdict", "riuscito"));
+        IllegalArgumentException spoof = assertThrows(
+                IllegalArgumentException.class, () -> service.registerCustomer(req));
+        assertEquals("Repeat catalog test", spoof.getMessage());
+        verify(entitlements, never()).startTrialConfig(any(), any());
+
+        String jobId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        when(entitlements.catalogProbeSucceeded(eq(jobId), any())).thenReturn(true);
+        req.setOnboardingProfile(java.util.Map.of(
+                "contractCountry", "IT",
+                "contractLanguage", "it",
+                "contractAccepted", "yes",
+                "contractVersion", "1.4",
+                "activationMode", "catalog",
+                "purchaseMode", "link",
+                "catalogTitles", "t1",
+                "catalogUrl", "https://editore.example/catalogo",
+                "scrapeVerdict", "riuscito",
+                "scrapeJobId", jobId));
         service.registerCustomer(req);
-        verify(tenantRepository, times(2)).save(cap.capture());
+        ArgumentCaptor<Tenant> cap = ArgumentCaptor.forClass(Tenant.class);
+        verify(tenantRepository).save(cap.capture());
         assertNotNull(cap.getValue().getTrialStartedAt());
+        assertEquals(Boolean.TRUE, cap.getValue().getTrialConfigPending());
         verify(entitlements).startTrialConfig(any(), eq("publishing"));
+    }
+
+    @Test
+    void preflightRejectsCatalogWithoutLiveJob() {
+        when(verticalRepository.existsByCodeAndActiveTrue("publishing")).thenReturn(true);
+        RegisterRequest req = base();
+        req.setVertical("publishing");
+        req.setOnboardingProfile(java.util.Map.of(
+                "contractCountry", "IT",
+                "contractLanguage", "it",
+                "contractAccepted", "yes",
+                "contractVersion", "1.4",
+                "activationMode", "catalog",
+                "purchaseMode", "link",
+                "catalogTitles", "t1",
+                "scrapeVerdict", "riuscito"));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.preflight(req));
+        assertEquals("Repeat catalog test", ex.getMessage());
     }
 
     @Test
@@ -518,16 +556,20 @@ class RegistrationServiceTest {
         when(verticalRepository.existsByCodeAndActiveTrue("ecommerce")).thenReturn(true);
         RegisterRequest req = base();
         req.setVertical("ecommerce");
-        req.setOnboardingProfile(java.util.Map.of(
-                "contractCountry", "IT",
-                "contractLanguage", "it",
-                "contractAccepted", "yes",
-                "contractVersion", "1.4",
-                "activationMode", "catalog",
-                "purchaseMode", "in_chat",
-                "shopIntegration", "shopify",
-                "productRange", "t1",
-                "scrapeVerdict", "riuscito"));
+        req.setOnboardingProfile(java.util.Map.ofEntries(
+                java.util.Map.entry("contractCountry", "IT"),
+                java.util.Map.entry("contractLanguage", "it"),
+                java.util.Map.entry("contractAccepted", "yes"),
+                java.util.Map.entry("contractVersion", "1.4"),
+                java.util.Map.entry("activationMode", "catalog"),
+                java.util.Map.entry("purchaseMode", "in_chat"),
+                java.util.Map.entry("shopIntegration", "shopify"),
+                java.util.Map.entry("productRange", "t1"),
+                java.util.Map.entry("catalogUrl", "https://shop.example/catalog"),
+                java.util.Map.entry("scrapeJobId", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
+                java.util.Map.entry("scrapeVerdict", "riuscito")));
+        when(entitlements.catalogProbeSucceeded(eq("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"), any()))
+                .thenReturn(true);
         service.registerCustomer(req);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<java.util.Map<String, String>> profile = ArgumentCaptor.forClass(java.util.Map.class);

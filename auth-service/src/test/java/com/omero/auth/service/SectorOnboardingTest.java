@@ -165,19 +165,34 @@ class SectorOnboardingTest {
     @Test
     void catalogTrialNeedsSuccessfulProbeRegardlessOfVertical() {
         assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "standard")));
-        assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "standard")));
+        assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "standard")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of(
+                "activationMode", "standard", "contractAccepted", "yes")));
         assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of("activationMode", "catalog")));
         assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "catalog")));
-        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
-                "activationMode", "standard", "scrapeVerdict", "riuscito")));
-        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
-                "activationMode", "catalog", "scrapeVerdict", "riuscito")));
-        assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of(
-                "activationMode", "catalog", "scrapeVerdict", "riuscito")));
+        Map<String, String> spoof = Map.of(
+                "activationMode", "catalog", "scrapeVerdict", "riuscito", "contractAccepted", "yes");
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", spoof));
+        assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", spoof));
         assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
-                "activationMode", "catalog", "scrapeVerdict", "parziale")));
+                "activationMode", "standard", "scrapeVerdict", "riuscito", "contractAccepted", "yes")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", spoof, true));
+        assertTrue(SectorOnboarding.shouldOpenTrial("ecommerce", spoof, true));
+        assertTrue(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
+                "activationMode", "standard", "scrapeVerdict", "riuscito", "contractAccepted", "yes"), true));
+        assertFalse(SectorOnboarding.shouldOpenTrial("publishing", Map.of(
+                "activationMode", "catalog", "scrapeVerdict", "parziale", "contractAccepted", "yes")));
         assertFalse(SectorOnboarding.shouldOpenTrial("ecommerce", Map.of("activationMode", "integration")));
-        assertTrue(SectorOnboarding.shouldOpenTrial("medical", Map.of("activationMode", "standard")));
+        assertTrue(SectorOnboarding.shouldOpenTrial("medical", Map.of(
+                "activationMode", "standard", "contractAccepted", "yes")));
+    }
+
+    @Test
+    void nonPublicAddressCoversCgnatAndUniqueLocal() throws Exception {
+        assertTrue(SectorOnboarding.nonPublicAddress(java.net.InetAddress.getByName("100.64.1.1")));
+        assertTrue(SectorOnboarding.nonPublicAddress(java.net.InetAddress.getByName("fc00::1")));
+        assertTrue(SectorOnboarding.nonPublicAddress(java.net.InetAddress.getByName("fd12:3456::1")));
+        assertFalse(SectorOnboarding.nonPublicAddress(java.net.InetAddress.getByName("8.8.8.8")));
     }
 
     @Test

@@ -41,7 +41,8 @@ public final class SectorOnboarding {
         return List.copyOf(all);
     }
 
-    /** Paese e lingua del Contratto diretto + accettazione (allineato a contractLocale.ts). */
+    /** Paese e lingua del Contratto diretto + accettazione (allineato a contractLocale.ts).
+     * FR e DE restano fuori: gli schedule sono bozze non approvate. */
     private static final List<String> CONTRACT_FIELDS =
             List.of("contractCountry", "contractLanguage", "contractAccepted", "contractVersion");
     private static final Map<String, Set<String>> CONTRACT_COUNTRY_LANGS = Map.of(
@@ -199,21 +200,38 @@ public final class SectorOnboarding {
 
     /**
      * Prova 7 giorni: integrazione mai. Catalogo (editoria e ecommerce) solo con
-     * sonda {@code riuscito}. Casa editrice: anche lo standard è lettura catalogo,
-     * stessa sonda. Altri settori: standard subito, senza scraping.
+     * sonda verificata dal backend (job), non con {@code scrapeVerdict} del client.
+     * Casa editrice in standard: stessa sonda. Altri settori: standard senza scraping.
      */
     public static boolean shouldOpenTrial(String vertical, Map<String, String> profile) {
-        String mode = profile == null ? "" : profile.getOrDefault("activationMode", "");
+        return shouldOpenTrial(vertical, profile, false);
+    }
+
+    public static boolean shouldOpenTrial(
+            String vertical, Map<String, String> profile, boolean catalogProbeVerified) {
+        if (profile == null || !"yes".equals(profile.get("contractAccepted"))) {
+            return false;
+        }
+        String mode = profile.getOrDefault("activationMode", "");
         if ("integration".equals(mode)) {
             return false;
         }
-        if ("catalog".equals(mode)) {
-            return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
-        }
-        if ("publishing".equals(vertical) && "standard".equals(mode)) {
-            return "riuscito".equalsIgnoreCase(profile.getOrDefault("scrapeVerdict", ""));
+        if (catalogProbeRequired(vertical, profile)) {
+            return catalogProbeVerified;
         }
         return true;
+    }
+
+    public static boolean catalogProbeRequired(String vertical, Map<String, String> profile) {
+        if (profile == null) {
+            return false;
+        }
+        String mode = profile.getOrDefault("activationMode", "");
+        if ("integration".equals(mode)) {
+            return false;
+        }
+        return "catalog".equals(mode)
+                || ("publishing".equals(vertical) && "standard".equals(mode));
     }
 
     public static Map<String, String> sanitize(String vertical, Map<String, String> raw) {
@@ -303,6 +321,12 @@ public final class SectorOnboarding {
             }
             if ("catalogUrl".equals(e.getKey()) || "integrationSiteUrl".equals(e.getKey())) {
                 v = normalizeCatalogUrl(v);
+            }
+            if ("scrapeJobId".equals(e.getKey())) {
+                v = v.trim().toLowerCase(Locale.ROOT);
+                if (!v.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+                    continue;
+                }
             }
             if ("scrapeVerdict".equals(e.getKey())) {
                 v = v.toLowerCase(Locale.ROOT);
@@ -444,12 +468,28 @@ public final class SectorOnboarding {
         return false;
     }
 
+    /**
+     * Filtro sul nome al sanitize: non è SSRF (DNS rebinding aggirabile).
+     * Il blocco che conta è {@code _assert_public_host} al download nella sonda.
+     */
     static boolean nonPublicAddress(InetAddress addr) {
-        return addr.isAnyLocalAddress()
+        if (addr.isAnyLocalAddress()
                 || addr.isLoopbackAddress()
                 || addr.isLinkLocalAddress()
                 || addr.isSiteLocalAddress()
-                || addr.isMulticastAddress();
+                || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] b = addr.getAddress();
+        if (b.length == 4) {
+            int a = b[0] & 0xff;
+            int c = b[1] & 0xff;
+            return a == 100 && c >= 64 && c <= 127;
+        }
+        if (b.length == 16) {
+            return (b[0] & 0xfe) == 0xfc;
+        }
+        return false;
     }
 
     /** Comma-separated job codes from the integration questionnaire. No credentials. */

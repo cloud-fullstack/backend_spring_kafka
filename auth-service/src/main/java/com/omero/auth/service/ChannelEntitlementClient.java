@@ -50,6 +50,9 @@ public class ChannelEntitlementClient {
     private final String llmToken;
 
     private final TenantOutbox outbox;
+    private TenantTrialConfigTx trialConfig;
+    private RestTemplate probeHttp;
+    private static final int TRIAL_CONFIG_MAX_ATTEMPTS = 8;
     private final Set<UUID> channelsUnreachableLogged = ConcurrentHashMap.newKeySet();
     private final Set<UUID> widgetSyncLogged = ConcurrentHashMap.newKeySet();
     private final Set<UUID> usageFailedLogged = ConcurrentHashMap.newKeySet();
@@ -79,6 +82,17 @@ public class ChannelEntitlementClient {
         this.llmToken = llmToken == null ? "" : llmToken;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTrialConfigTx(TenantTrialConfigTx trialConfig) {
+        this.trialConfig = trialConfig;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Qualifier("llmProbeRestTemplate")
+    void setProbeHttp(RestTemplate probeHttp) {
+        this.probeHttp = probeHttp;
+    }
+
     @jakarta.annotation.PostConstruct
     void checkEnv() {
         if (!llmUrl.isBlank() && !Set.of("dev", "prod").contains(billingEnv)) {
@@ -103,7 +117,79 @@ public class ChannelEntitlementClient {
         }
     }
 
+    /**
+     * GET job in-memory on backend-llm (TTL 30 min). Fail-closed if missing, replica miss,
+     * or host mismatch. Client {@code scrapeVerdict} is ignored.
+     */
+    public boolean catalogProbeSucceeded(String jobId, String catalogUrl) {
+        if (llmUrl.isBlank() || jobId == null || catalogUrl == null || catalogUrl.isBlank()) {
+            return false;
+        }
+        String id = jobId.trim().toLowerCase(Locale.ROOT);
+        if (!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+            return false;
+        }
+        try {
+            RestTemplate client = probeHttp != null ? probeHttp : http;
+            @SuppressWarnings("unchecked")
+            var resp = client.getForEntity(
+                    llmUrl.replaceAll("/$", "") + "/api/scrape/probe/" + id,
+                    Map.class);
+            Map<?, ?> body = resp.getBody();
+            if (body == null || !"done".equals(String.valueOf(body.get("status")))) {
+                return false;
+            }
+            if (!samePublicHost(String.valueOf(body.get("url")), catalogUrl)) {
+                return false;
+            }
+            Object result = body.get("result");
+            if (!(result instanceof Map<?, ?> r)) {
+                return false;
+            }
+            return "riuscito".equalsIgnoreCase(String.valueOf(r.get("verdict")));
+        } catch (Exception e) {
+            log.warn("catalog probe lookup failed: {}", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    static boolean samePublicHost(String a, String b) {
+        String ha = publicHost(a);
+        String hb = publicHost(b);
+        return !ha.isEmpty() && ha.equals(hb);
+    }
+
+    private static String publicHost(String raw) {
+        try {
+            java.net.URI u = java.net.URI.create(raw == null ? "" : raw.trim());
+            String h = u.getHost();
+            if (h == null || h.isBlank()) {
+                return "";
+            }
+            h = h.toLowerCase(Locale.ROOT);
+            return h.startsWith("www.") ? h.substring(4) : h;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     void postTrialConfig(UUID tenantId, String sector) {
+        Tenant t = tenants.findById(tenantId).orElse(null);
+        if (t == null) {
+            return;
+        }
+        if (!Boolean.TRUE.equals(t.getTrialConfigPending())) {
+            return;
+        }
+        if (skipExpiredOrPaidTrial(t)) {
+            markTrialConfigApplied(tenantId);
+            return;
+        }
+        int attempts = t.getTrialConfigAttempts() == null ? 0 : t.getTrialConfigAttempts();
+        if (attempts >= TRIAL_CONFIG_MAX_ATTEMPTS) {
+            log.warn("llm trial config abandoned tenant={} attempts={}", tenantId, attempts);
+            return;
+        }
         try {
             HttpHeaders h = new HttpHeaders();
             h.setContentType(MediaType.APPLICATION_JSON);
@@ -111,14 +197,37 @@ public class ChannelEntitlementClient {
             java.util.HashMap<String, Object> body = new java.util.HashMap<>();
             body.put("tenantId", tenantId.toString());
             body.put("sector", sector == null ? "" : sector);
-            body.put("trialDays", 7);
+            body.put("trialDays", t.getTrialDays() != null && t.getTrialDays() > 0
+                    ? t.getTrialDays() : SectorOnboarding.DEMO_TRIAL_DAYS);
             body.put("env", billingEnv);
             http.postForEntity(
                     llmUrl.replaceAll("/$", "") + "/internal/tenant-config",
                     new HttpEntity<>(body, h),
                     Void.class);
+            markTrialConfigApplied(tenantId);
         } catch (Exception e) {
-            log.warn("llm trial config failed tenant={}", tenantId);
+            log.warn("llm trial config failed tenant={}: {}", tenantId, e.getClass().getSimpleName());
+            if (trialConfig != null) {
+                trialConfig.bumpAttempts(tenantId);
+            }
+        }
+    }
+
+    private boolean skipExpiredOrPaidTrial(Tenant t) {
+        if ("active".equalsIgnoreCase(t.getStatus())) {
+            return true;
+        }
+        if (t.getTrialStartedAt() == null) {
+            return true;
+        }
+        int days = t.getTrialDays() != null && t.getTrialDays() > 0
+                ? t.getTrialDays() : SectorOnboarding.DEMO_TRIAL_DAYS;
+        return t.getTrialStartedAt().plusDays(days).isBefore(java.time.OffsetDateTime.now());
+    }
+
+    private void markTrialConfigApplied(UUID tenantId) {
+        if (trialConfig != null) {
+            trialConfig.markApplied(tenantId);
         }
     }
 
@@ -288,6 +397,13 @@ public class ChannelEntitlementClient {
         for (Tenant t : tenants.findAll()) {
             users.findFirstByTenantIdAndTenantAdminTrue(t.getId()).ifPresent(admin ->
                     syncPlan(t.getId(), admin.getPlanId(), t.getStatus() == null ? "" : t.getStatus()));
+        }
+        if (!llmUrl.isBlank()) {
+            for (Tenant t : tenants.findByTrialConfigPendingTrue()) {
+                if (t.getTrialStartedAt() != null) {
+                    postTrialConfig(t.getId(), t.getBusinessType());
+                }
+            }
         }
     }
 

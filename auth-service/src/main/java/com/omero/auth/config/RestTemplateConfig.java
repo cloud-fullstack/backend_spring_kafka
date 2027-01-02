@@ -31,4 +31,14 @@ public class RestTemplateConfig {
                 .setReadTimeout(Duration.ofSeconds(5))
                 .build();
     }
+
+    /** Catalog probe GET during registration preflight. */
+    @Bean
+    @Qualifier("llmProbeRestTemplate")
+    public RestTemplate llmProbeRestTemplate(RestTemplateBuilder builder) {
+        return builder
+                .setConnectTimeout(Duration.ofSeconds(3))
+                .setReadTimeout(Duration.ofSeconds(5))
+                .build();
+    }
 }

@@ -130,6 +130,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                  "Use password or Google to link this account",
                  "Invalid booking notification email",
                  "Invalid catalog URL",
+                 "Repeat catalog test",
                  "Invalid onboarding profile",
                  "Invalid contact request",
                  "Security verification failed" -> raw;

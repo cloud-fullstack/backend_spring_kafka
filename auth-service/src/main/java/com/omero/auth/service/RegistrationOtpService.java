@@ -1,5 +1,7 @@
 package com.omero.auth.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.omero.auth.dto.RegisterRequest;
 import com.omero.auth.repository.UserRepository;
 import org.slf4j.Logger;
@@ -22,7 +24,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class RegistrationOtpService {
@@ -44,7 +46,9 @@ public class RegistrationOtpService {
     private final String otpHtml;
     private final Duration ttl;
     private static final String REDIS_PREFIX = "regotp:";
-    private final ConcurrentHashMap<String, Pending> memory = new ConcurrentHashMap<>();
+    private static final String REDIS_ATT = "regotp:att:";
+    private final Cache<String, Pending> memory;
+    private final Cache<String, AtomicInteger> memoryAttempts;
     private StringRedisTemplate redis;
     private ObjectMapper objectMapper;
 
@@ -74,6 +78,14 @@ public class RegistrationOtpService {
         this.welcomeHtml = loadClasspathHtml("/templates/welcome-email.html");
         this.otpHtml = loadClasspathHtml("/templates/otp-email.html");
         this.ttl = Duration.ofMinutes(Math.max(1, ttlMinutes));
+        this.memory = Caffeine.newBuilder()
+                .expireAfterWrite(this.ttl)
+                .maximumSize(50_000)
+                .build();
+        this.memoryAttempts = Caffeine.newBuilder()
+                .expireAfterWrite(this.ttl)
+                .maximumSize(50_000)
+                .build();
     }
 
     /**
@@ -104,7 +116,7 @@ public class RegistrationOtpService {
             throw new IllegalArgumentException("Email already registered");
         }
         registrationService.preflight(request);
-        issue(email, copy(request), false, ev);
+        issue(email, copy(request), false, ev, true);
     }
 
     public void resend(String rawEmail) {
@@ -114,7 +126,7 @@ public class RegistrationOtpService {
             removePending(email);
             throw new IllegalArgumentException("Invalid request");
         }
-        issue(email, current.request, true, current.evidence);
+        issue(email, current.request, true, current.evidence, current.catalogOk);
     }
 
     public RegistrationService.Result verify(String rawEmail, String code) {
@@ -129,24 +141,23 @@ public class RegistrationOtpService {
             removePending(email);
             throw new IllegalArgumentException("Invalid code");
         }
-        if (current.attempts >= MAX_ATTEMPTS) {
+        if (bumpAttempts(email) > MAX_ATTEMPTS) {
             removePending(email);
             throw new IllegalArgumentException("Too many attempts");
         }
-        current.attempts++;
         if (code == null || !MessageDigest.isEqual(sha256(code.trim()), current.otpHash)) {
-            putPending(email, current);
             throw new IllegalArgumentException("Invalid code");
         }
-        removePending(email);
         ContractAcceptanceService.Evidence proof = current.evidence != null ? current.evidence : ev;
-        RegistrationService.Result result = registrationService.registerCustomerWithHash(current.request, proof);
+        RegistrationService.Result result = registrationService.registerCustomerWithHash(
+                current.request, proof, current.catalogOk);
+        removePending(email);
         sendWelcomeMail(email, current.request);
         return result;
     }
 
     private void issue(String email, RegisterRequest request, boolean resend,
-                       ContractAcceptanceService.Evidence ev) {
+                       ContractAcceptanceService.Evidence ev, boolean catalogOk) {
         Pending existing = getPending(email);
         Instant now = Instant.now();
         if (resend && existing != null && existing.lastSent.plus(RESEND_COOLDOWN).isAfter(now)) {
@@ -155,8 +166,10 @@ public class RegistrationOtpService {
         String code = String.format(Locale.ROOT, "%06d", RNG.nextInt(1_000_000));
         Instant expires = now.plus(ttl);
         sendMail(email, code, request.getCountry(), contractLang(request), expires);
+        clearAttempts(email);
         Pending p = new Pending(request, sha256(code), expires, now, 0);
         p.evidence = ev;
+        p.catalogOk = resend && existing != null ? existing.catalogOk : catalogOk;
         putPending(email, p);
     }
 
@@ -229,7 +242,7 @@ public class RegistrationOtpService {
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Registration OTP mail failed: {}", e.toString());
+            log.warn("Registration OTP mail failed: {}", e.getClass().getSimpleName());
             throw new IllegalStateException("Service unavailable");
         }
     }
@@ -274,10 +287,10 @@ public class RegistrationOtpService {
                 return objectMapper.readValue(raw, Pending.class);
             } catch (Exception e) {
                 log.warn("OTP redis get failed");
-                return memory.get(email);
+                return memory.getIfPresent(email);
             }
         }
-        return memory.get(email);
+        return memory.getIfPresent(email);
     }
 
     private void putPending(String email, Pending pending) {
@@ -289,19 +302,47 @@ public class RegistrationOtpService {
             Duration left = Duration.between(Instant.now(), pending.expires);
             if (left.isNegative() || left.isZero()) {
                 redis.delete(REDIS_PREFIX + email);
-                memory.remove(email);
+                memory.invalidate(email);
                 return;
             }
             redis.opsForValue().set(REDIS_PREFIX + email, objectMapper.writeValueAsString(pending), left);
-            memory.remove(email);
+            memory.invalidate(email);
         } catch (Exception e) {
             log.warn("OTP redis put failed");
             memory.put(email, pending);
         }
     }
 
+    private long bumpAttempts(String email) {
+        if (redis != null) {
+            try {
+                Long n = redis.opsForValue().increment(REDIS_ATT + email);
+                if (n != null && n == 1L) {
+                    redis.expire(REDIS_ATT + email, ttl);
+                }
+                return n == null ? 1L : n;
+            } catch (Exception e) {
+                log.warn("OTP redis incr failed");
+            }
+        }
+        AtomicInteger n = memoryAttempts.get(email, k -> new AtomicInteger(0));
+        return n.incrementAndGet();
+    }
+
+    private void clearAttempts(String email) {
+        memoryAttempts.invalidate(email);
+        if (redis != null) {
+            try {
+                redis.delete(REDIS_ATT + email);
+            } catch (Exception e) {
+                log.warn("OTP redis att del failed");
+            }
+        }
+    }
+
     private void removePending(String email) {
-        memory.remove(email);
+        memory.invalidate(email);
+        clearAttempts(email);
         if (redis != null) {
             try {
                 redis.delete(REDIS_PREFIX + email);
@@ -349,6 +390,7 @@ public class RegistrationOtpService {
         public Instant expires;
         public Instant lastSent;
         public int attempts;
+        public boolean catalogOk;
         public ContractAcceptanceService.Evidence evidence;
 
         Pending() {}

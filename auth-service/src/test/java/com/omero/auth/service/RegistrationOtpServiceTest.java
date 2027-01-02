@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -74,7 +75,7 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         User user = new User();
         user.setId(UUID.randomUUID());
-        when(registrationService.registerCustomerWithHash(any(), any()))
+        when(registrationService.registerCustomerWithHash(any(), any(), any()))
                 .thenReturn(new RegistrationService.Result(user, null));
 
         service.start(base());
@@ -82,7 +83,7 @@ class RegistrationOtpServiceTest {
         RegistrationService.Result result = service.verify("new@example.com", code);
 
         assertEquals(user.getId(), result.user().getId());
-        verify(registrationService).registerCustomerWithHash(any(), any());
+        verify(registrationService).registerCustomerWithHash(any(), any(), eq(true));
         verify(sender, times(2)).send(any(MimeMessage.class));
     }
 
@@ -104,7 +105,7 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         User user = new User();
         user.setId(UUID.randomUUID());
-        when(registrationService.registerCustomerWithHash(any(), any()))
+        when(registrationService.registerCustomerWithHash(any(), any(), any()))
                 .thenReturn(new RegistrationService.Result(user, null));
         AtomicInteger n = new AtomicInteger();
         when(sender.createMimeMessage()).thenAnswer(inv -> {
@@ -122,11 +123,55 @@ class RegistrationOtpServiceTest {
     }
 
     @Test
+    void failedRegisterKeepsOtpForRetry() throws Exception {
+        when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        when(registrationService.registerCustomerWithHash(any(), any(), any()))
+                .thenThrow(new IllegalArgumentException("Contract not published"))
+                .thenReturn(new RegistrationService.Result(user, null));
+        service.start(base());
+        String code = capturedCode();
+        assertThrows(IllegalArgumentException.class, () -> service.verify("new@example.com", code));
+        RegistrationService.Result result = service.verify("new@example.com", code);
+        assertEquals(user.getId(), result.user().getId());
+    }
+
+    @Test
     void wrongCodeDoesNotCreateUser() {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         service.start(base());
         assertThrows(IllegalArgumentException.class, () -> service.verify("new@example.com", "000000"));
-        verify(registrationService, never()).registerCustomerWithHash(any(), any());
+        verify(registrationService, never()).registerCustomerWithHash(any(), any(), any());
+    }
+
+    @Test
+    void sixthWrongAttemptClearsPending() throws Exception {
+        when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        service.start(base());
+        String code = capturedCode();
+        for (int i = 0; i < 5; i++) {
+            IllegalArgumentException ex = assertThrows(
+                    IllegalArgumentException.class, () -> service.verify("new@example.com", "000000"));
+            assertEquals("Invalid code", ex.getMessage());
+        }
+        IllegalArgumentException tooMany = assertThrows(
+                IllegalArgumentException.class, () -> service.verify("new@example.com", "000000"));
+        assertEquals("Too many attempts", tooMany.getMessage());
+        IllegalArgumentException gone = assertThrows(
+                IllegalArgumentException.class, () -> service.verify("new@example.com", code));
+        assertEquals("Invalid code", gone.getMessage());
+        verify(registrationService, never()).registerCustomerWithHash(any(), any(), any());
+    }
+
+    @Test
+    void resendDuringCooldownIsRejected() throws Exception {
+        when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
+        service.start(base());
+        IllegalArgumentException ex = assertThrows(
+                IllegalArgumentException.class, () -> service.resend("new@example.com"));
+        assertEquals("Invalid request", ex.getMessage());
+        verify(sender, times(1)).send(any(MimeMessage.class));
     }
 
     @Test
@@ -167,12 +212,12 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         User user = new User();
         user.setId(UUID.randomUUID());
-        when(registrationService.registerCustomerWithHash(any(), any()))
+        when(registrationService.registerCustomerWithHash(any(), any(), any()))
                 .thenReturn(new RegistrationService.Result(user, null));
         service.start(base());
         service.verify("new@example.com", capturedCode());
         ArgumentCaptor<RegisterRequest> req = ArgumentCaptor.forClass(RegisterRequest.class);
-        verify(registrationService).registerCustomerWithHash(req.capture(), any());
+        verify(registrationService).registerCustomerWithHash(req.capture(), any(), eq(true));
         assertNotEquals("secret1", req.getValue().getPassword());
         assertTrue(req.getValue().getPassword().startsWith("$2"));
         assertEquals(req.getValue().getPassword(), req.getValue().getConfirmPassword());
@@ -183,7 +228,7 @@ class RegistrationOtpServiceTest {
         when(userRepository.existsByEmailIgnoreCase("new@example.com")).thenReturn(false);
         User user = new User();
         user.setId(UUID.randomUUID());
-        when(registrationService.registerCustomerWithHash(any(), any()))
+        when(registrationService.registerCustomerWithHash(any(), any(), any()))
                 .thenReturn(new RegistrationService.Result(user, null));
         ContractAcceptanceService.Evidence atStart = new ContractAcceptanceService.Evidence("203.0.113.5", "UA-start");
         ContractAcceptanceService.Evidence atVerify = new ContractAcceptanceService.Evidence("198.51.100.9", "UA-verify");
@@ -191,7 +236,7 @@ class RegistrationOtpServiceTest {
         service.verify("new@example.com", capturedCode(), atVerify);
         ArgumentCaptor<ContractAcceptanceService.Evidence> ev =
                 ArgumentCaptor.forClass(ContractAcceptanceService.Evidence.class);
-        verify(registrationService).registerCustomerWithHash(any(), ev.capture());
+        verify(registrationService).registerCustomerWithHash(any(), ev.capture(), eq(true));
         assertEquals(atStart, ev.getValue());
     }
 

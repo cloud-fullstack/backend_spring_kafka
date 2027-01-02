@@ -81,6 +81,13 @@ public class Tenant {
     @Column(name = "trial_days")
     private Integer trialDays;
 
+    /** LLM trial config not applied yet after trial_started_at. Hourly retry. */
+    @Column(name = "trial_config_pending", nullable = false)
+    private Boolean trialConfigPending = false;
+
+    @Column(name = "trial_config_attempts", nullable = false)
+    private Integer trialConfigAttempts = 0;
+
     @Column(name = "trial_reminder_3d_at")
     private OffsetDateTime trialReminder3dAt;
 
